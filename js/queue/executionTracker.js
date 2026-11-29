@@ -78,6 +78,8 @@ export function setupExecutionTracker(onTargetedProgressUpdate) {
             const prompt = store.getPrompt(activePid);
             if (nodeId) {
                 prompt.activeNodeId = String(nodeId);
+                if (!Array.isArray(prompt.executedNodes)) prompt.executedNodes = [];
+                if (!prompt.executedNodes.includes(prompt.activeNodeId)) prompt.executedNodes.push(prompt.activeNodeId);
                 const node = app.graph?.getNodeById ? app.graph.getNodeById(nodeId) : null;
                 prompt.activeNodeName = node ? (node.title || node.type) : `Node #${nodeId}`;
             } else {
@@ -89,6 +91,18 @@ export function setupExecutionTracker(onTargetedProgressUpdate) {
                 onTargetedProgressUpdate(activePid, prompt.progress, prompt.activeNodeName);
             }
         }
+    };
+
+    // Nodes served from cache still contributed to the result, so they count as part of the run.
+    const onExecutionCached = (e) => {
+        const pid = String(e.detail?.prompt_id || store.ui.currentlyActivePromptId || "");
+        const nodes = e.detail?.nodes;
+        if (!pid || !Array.isArray(nodes) || !store.hasPrompt(pid)) return;
+        const prompt = store.getPrompt(pid);
+        const known = new Set(prompt.executedNodes || []);
+        for (const id of nodes) known.add(String(id));
+        prompt.executedNodes = [...known];
+        store.updatePrompt(pid, prompt, { throttleSave: true });
     };
 
     const onBPreview = (e) => {
@@ -175,6 +189,7 @@ export function setupExecutionTracker(onTargetedProgressUpdate) {
     api.addEventListener("execution_start", onExecutionStart);
     api.addEventListener("progress", onProgress);
     api.addEventListener("executing", onExecuting);
+    api.addEventListener("execution_cached", onExecutionCached);
     api.addEventListener("b_preview", onBPreview);
     api.addEventListener("executed", onExecuted);
     api.addEventListener("execution_success", onExecutionSuccess);
@@ -187,6 +202,7 @@ export function setupExecutionTracker(onTargetedProgressUpdate) {
         api.removeEventListener("execution_start", onExecutionStart);
         api.removeEventListener("progress", onProgress);
         api.removeEventListener("executing", onExecuting);
+        api.removeEventListener("execution_cached", onExecutionCached);
         api.removeEventListener("b_preview", onBPreview);
         api.removeEventListener("executed", onExecuted);
         api.removeEventListener("execution_success", onExecutionSuccess);

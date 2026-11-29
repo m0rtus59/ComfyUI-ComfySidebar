@@ -77,6 +77,18 @@ function isLatestOrActiveTask(pid) {
     return false;
 }
 
+/**
+ * Runtime preview keeps the image centered and fitted so live previews don't jump around
+ * while a generation is running. It must not block zoom once nothing is running: the newest
+ * card opens in runtime mode too, and a finished image should be zoomable like any other.
+ */
+function isRuntimeFitLocked() {
+    if (!isRuntimePreviewActive) return false;
+    const activePid = store.ui.currentlyActivePromptId;
+    const active = activePid ? store.getPrompt(activePid) : null;
+    return !!active && active.status === PromptStatus.ACTIVE;
+}
+
 export function focusRuntimePreviewTarget() {
     try {
         const activePid = store.ui.currentlyActivePromptId;
@@ -694,7 +706,7 @@ function createComparisonViewer(baseSrc, onDestroy = () => {}, navigationItems =
 
         // Runtime previews always stay centered and fitted, without changing the
         // zoom preference retained for ordinary image inspection.
-        if (isRuntimePreviewActive) {
+        if (isRuntimeFitLocked()) {
             scrollContainer.scrollTop = 0;
             scrollContainer.scrollLeft = 0;
         }
@@ -716,9 +728,9 @@ function createComparisonViewer(baseSrc, onDestroy = () => {}, navigationItems =
 
         if (!mediaB) {
             slider.style.display = "none";
-            wrapper.style.cursor = isBaseVideo || isRuntimePreviewActive ? "default" : (isZoomed ? "zoom-out" : "zoom-in");
+            wrapper.style.cursor = isBaseVideo || isRuntimeFitLocked() ? "default" : (isZoomed ? "zoom-out" : "zoom-in");
             if (mediaA) mediaA.style.pointerEvents = isBaseVideo ? "none" : "auto";
-            if (isZoomed && !isRuntimePreviewActive) {
+            if (isZoomed && !isRuntimeFitLocked()) {
                 wrapper.style.maxWidth = "none";
                 wrapper.style.maxHeight = "none";
                 wrapper.style.width = `${wA}px`;
@@ -844,8 +856,14 @@ function createComparisonViewer(baseSrc, onDestroy = () => {}, navigationItems =
         overlay.addCleanup(() => ro.disconnect());
     }
 
+    // A run can start or finish while the preview stays open; keep the cursor honest.
+    wrapper.addEventListener("pointerenter", () => {
+        if (mediaB || isBaseVideo) return;
+        wrapper.style.cursor = isRuntimeFitLocked() ? "default" : (isZoomed ? "zoom-out" : "zoom-in");
+    });
+
     const toggleZoom = () => {
-        if (isBaseVideo || isRuntimePreviewActive) return;
+        if (isBaseVideo || isRuntimeFitLocked()) return;
         isZoomed = !isZoomed;
         syncImageScales();
         if (!isZoomed) {
@@ -1010,6 +1028,13 @@ function createComparisonViewer(baseSrc, onDestroy = () => {}, navigationItems =
     actionsPanel.append(workflowButton, promptButton, deleteButton);
 
     const promptPanel = createPromptPanel({
+        // The live run record of the card being previewed: lets the prompt view skip branches
+        // of the workflow that were never executed.
+        getExecutedNodes: () => {
+            const pid = activeComparisonViewer?.targetPid;
+            const executed = pid ? store.getPrompt(pid)?.executedNodes : null;
+            return Array.isArray(executed) && executed.length ? executed : null;
+        },
         onVisibilityChange: (isOpen) => {
             promptButton.classList.toggle("active", isOpen);
             promptButton.title = isOpen ? t("Hide Prompt") : t("Show Prompt");

@@ -535,25 +535,22 @@ async def download_clean_handler(request):
         return web.json_response({"error": str(e)}, status=400)
 
 
-def _read_image_prompt_texts(path):
-    """Prompt strings of a PNG, found with the same algorithm as prompt search."""
+def _read_image_prompts(path, executed):
+    """(sections, pruned) for a PNG, or None when it has no `prompt` chunk."""
     with open(path, "rb") as f:
         prompt = prompt_search.read_png_prompt(f)
     if prompt is None:
         return None
-    texts = []
-    seen = set()
-    for text in prompt_search.extract_prompt_texts(prompt):
-        text = text.strip()
-        if text and text not in seen:
-            seen.add(text)
-            texts.append(text)
-    return texts
+    return prompt_search.extract_effective_prompts(prompt, os.path.basename(path), executed)
 
 
 @PromptServer.instance.routes.post("/comfy-sidebar/image-prompt")
 async def image_prompt_handler(request):
-    """Return the text-encoder prompts stored in a PNG's `prompt` chunk."""
+    """Return the prompt text that fed the sampler(s) which produced a PNG.
+
+    Optional `executed`: node ids that actually ran for this image (from the live run),
+    used to leave out branches the workflow contains but never executed.
+    """
     try:
         data, error = await _read_json_body(request)
         if error:
@@ -562,12 +559,22 @@ async def image_prompt_handler(request):
         if not path:
             return web.json_response({"error": "File not found"}, status=404)
         if not path.lower().endswith(".png"):
-            return web.json_response({"texts": [], "found": False})
+            return web.json_response({"sections": [], "found": False, "pruned": False})
+
+        executed = data.get("executed")
+        if not isinstance(executed, list):
+            executed = None
+        elif len(executed) > 20000:
+            executed = executed[:20000]
+
         try:
-            texts = await asyncio.to_thread(_read_image_prompt_texts, path)
+            result = await asyncio.to_thread(_read_image_prompts, path, executed)
         except Exception:
-            texts = None  # corrupt / non-ComfyUI PNG: same "no prompt" outcome as search
-        return web.json_response({"texts": texts or [], "found": texts is not None})
+            result = None  # corrupt / non-ComfyUI PNG: same "no prompt" outcome as search
+        if result is None:
+            return web.json_response({"sections": [], "found": False, "pruned": False})
+        sections, pruned = result
+        return web.json_response({"sections": sections, "found": True, "pruned": pruned})
     except Exception as e:
         return web.json_response({"error": str(e)}, status=400)
 

@@ -28,7 +28,7 @@ A compact and powerful layout overhaul for ComfyUI that makes generation results
 
 * **Hotkeys on any keyboard layout:** Shortcuts such as `Q`, `Ctrl+Q` and `Alt+R` keep working while a non-Latin layout (for example Russian) is active. Non-Latin keys are treated as the Latin key in the same physical position, and typing in text fields is not affected. Can be turned off with **Fix non-ASCII keybinds** in the settings.
 
-* **Preview action panel:** the fullscreen preview has a small panel with buttons to open the current image in its own workflow tab without closing the preview, to reveal the prompt it was generated with on a dark gradient over the image (click again to hide it, with a copy button), and to delete it.
+* **Preview action panel:** the fullscreen preview has a small panel with buttons to open the current image in its own workflow tab without closing the preview, to reveal the prompt it was generated with on a dark gradient over the image (click again to hide it; each block has its own copy button). The prompt is traced from the saved image back through its sampler's positive and negative inputs, and when the run was seen live, workflow branches that never executed (for example a skipped refine pass) are left out, and to delete it.
 
 * **Runtime preview mode** combined with workflow overview makes ComfyUI practical for running and monitoring workflows in a more streamlined, queue-oriented way.
 

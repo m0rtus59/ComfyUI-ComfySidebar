@@ -185,5 +185,10 @@
   "Hide Prompt": "Hide Prompt",
   "Reading prompt...": "Reading prompt...",
   "No prompt found in this image.": "No prompt found in this image.",
-  "Could not read the prompt.": "Could not read the prompt."
+  "Could not read the prompt.": "Could not read the prompt.",
+  "Positive": "Positive",
+  "Negative": "Negative",
+  "Prompt": "Prompt",
+  "No run record for this image: branches that were skipped may be listed too.": "No run record for this image: branches that were skipped may be listed too.",
+  "No Metadata": "No Metadata"
 }

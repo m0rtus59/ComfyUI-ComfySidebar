@@ -107,6 +107,10 @@ export function createCleanDownloadButton(getAsset) {
     const btn = document.createElement("span");
     btn.className = "pi pi-shield comfy-sidebar-card-action-btn comfy-sidebar-btn-clean";
     btn.title = t("Download Without Metadata");
+    const label = document.createElement("span");
+    label.className = "comfy-sidebar-clean-label";
+    label.textContent = t("No Metadata");
+    btn.appendChild(label);
     btn.onclick = async (ev) => {
         ev.stopPropagation();
         if (btn._busy) return;
@@ -158,25 +162,35 @@ export async function openAssetAsWorkflow(asset) {
     }
 }
 
-/** Prompt strings stored in a PNG, via the same extraction the prompt search uses. */
-export async function fetchImagePrompt(asset) {
-    if (!asset || !asset.filename) return { texts: [], found: false };
+/**
+ * The prompt text that fed the sampler(s) which produced a PNG, grouped per sampler.
+ * `executedNodes` (ids that actually ran for this image, when known) lets the server leave
+ * out workflow branches that were skipped.
+ */
+export async function fetchImagePrompt(asset, executedNodes = null) {
+    if (!asset || !asset.filename) return { sections: [], found: false, pruned: false };
     try {
+        const body = {
+            filename: asset.filename,
+            subfolder: asset.subfolder || "",
+            type: asset.type || "output"
+        };
+        if (Array.isArray(executedNodes) && executedNodes.length) body.executed = executedNodes;
         const res = await fetch("/comfy-sidebar/image-prompt", {
             method: "POST",
             headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({
-                filename: asset.filename,
-                subfolder: asset.subfolder || "",
-                type: asset.type || "output"
-            })
+            body: JSON.stringify(body)
         });
-        if (!res.ok) return { texts: [], found: false, error: true };
+        if (!res.ok) return { sections: [], found: false, pruned: false, error: true };
         const data = await res.json();
-        return { texts: Array.isArray(data.texts) ? data.texts : [], found: !!data.found };
+        return {
+            sections: Array.isArray(data.sections) ? data.sections : [],
+            found: !!data.found,
+            pruned: !!data.pruned
+        };
     } catch (err) {
         console.error("Comfy Sidebar: Failed to read image prompt", err);
-        return { texts: [], found: false, error: true };
+        return { sections: [], found: false, pruned: false, error: true };
     }
 }
 

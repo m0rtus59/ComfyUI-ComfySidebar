@@ -99,6 +99,210 @@ def extract_prompt_texts(prompt):
     return texts
 
 
+# --------------------------------------------------------------------------- #
+# Effective prompt: what actually fed the sampler(s) that produced an image
+# --------------------------------------------------------------------------- #
+
+# Input names that carry conditioning between nodes (followed when tracing a sampler).
+_COND_KEY_HINTS = ("positive", "negative", "conditioning", "condition")
+_MAX_TRACE_DEPTH = 12
+_MODEL_FILE_SUFFIXES = (".safetensors", ".ckpt", ".pt", ".pth", ".bin", ".gguf", ".sft", ".onnx")
+
+
+def _is_trace_key(name):
+    lowered = str(name).lower()
+    return _is_prompt_key(name) or any(hint in lowered for hint in _COND_KEY_HINTS)
+
+
+def _is_text_value(value):
+    if not isinstance(value, str) or not value.strip():
+        return False
+    # A text-ish input name can hold a model file name (for example "text_encoder").
+    return not value.strip().lower().endswith(_MODEL_FILE_SUFFIXES)
+
+
+def _node_inputs(prompt, node_id):
+    node = prompt.get(str(node_id))
+    inputs = node.get("inputs") if isinstance(node, dict) else None
+    return inputs if isinstance(inputs, dict) else {}
+
+
+def _is_output_node(node):
+    if not isinstance(node, dict):
+        return False
+    inputs = node.get("inputs")
+    if isinstance(inputs, dict) and "filename_prefix" in inputs:
+        return True
+    class_type = str(node.get("class_type") or "").lower()
+    return "save" in class_type or "preview" in class_type
+
+
+def _prefix_base(prefix):
+    # "%date:yyyy-MM-dd%/MyRun_%seed%" -> "myrun_": subfolders and %tokens% are not part of the name.
+    base = str(prefix).replace("\\", "/").split("/")[-1]
+    return re.sub(r"%[^%]*%", "", base).strip().lower()
+
+
+def _find_output_nodes(prompt, filename):
+    """Output nodes that wrote `filename`; every output node if none can be matched."""
+    outputs = [nid for nid, node in prompt.items() if _is_output_node(node)]
+    if not filename or len(outputs) < 2:
+        return outputs
+    stem = os.path.splitext(os.path.basename(str(filename)))[0].lower()
+    matched = []
+    for nid in outputs:
+        prefix = _node_inputs(prompt, nid).get("filename_prefix")
+        base = _prefix_base(prefix) if isinstance(prefix, str) else ""
+        if base and stem.startswith(base):
+            matched.append(nid)
+    return matched or outputs
+
+
+def _ancestor_depths(prompt, starts, allowed):
+    """{node_id: distance from the nearest start} over every link, upstream."""
+    depth = {}
+    queue = []
+    for node_id in starts:
+        if node_id not in depth and (allowed is None or node_id in allowed):
+            depth[node_id] = 0
+            queue.append(node_id)
+    index = 0
+    while index < len(queue):
+        current = queue[index]
+        index += 1
+        for value in _node_inputs(prompt, current).values():
+            if not _is_link(value):
+                continue
+            source = str(value[0])
+            if source in depth or source not in prompt:
+                continue
+            if allowed is not None and source not in allowed:
+                continue
+            depth[source] = depth[current] + 1
+            queue.append(source)
+    return depth
+
+
+def _trace_texts(prompt, value, allowed, role):
+    """Text strings that feed one conditioning input, following links upstream.
+
+    `role` ("positive" / "negative") keeps the two apart through pass-through conditioning
+    nodes such as ControlNet apply, which take both and hand both on.
+    """
+    texts = []
+    seen = set()
+    opposite = "negative" if role == "positive" else "positive"
+
+    def visit(node_id, level):
+        key = str(node_id)
+        if key in seen or level > _MAX_TRACE_DEPTH:
+            return
+        if allowed is not None and key not in allowed:
+            return
+        seen.add(key)
+        inputs = _node_inputs(prompt, key)
+        passes_both = "positive" in inputs and "negative" in inputs
+        for name, item in inputs.items():
+            if passes_both and str(name).lower() == opposite:
+                continue
+            if not _is_trace_key(name):
+                continue
+            if _is_text_value(item):
+                texts.append(item)
+            elif _is_link(item):
+                visit(item[0], level + 1)
+
+    if _is_text_value(value):
+        texts.append(value)
+    elif _is_link(value):
+        visit(value[0], 0)
+    return texts
+
+
+def _trace_sections(prompt, filename, allowed):
+    outputs = _find_output_nodes(prompt, filename)
+    depths = _ancestor_depths(prompt, outputs, allowed)
+
+    # Guidance consumers: nodes with a `positive` input (KSampler and friends, but also
+    # conditioning modifiers such as ControlNet apply, which are folded into their sampler).
+    consumers = {nid for nid in depths if "positive" in _node_inputs(prompt, nid)}
+    absorbed = set()
+    for nid in consumers:
+        for name, value in _node_inputs(prompt, nid).items():
+            if _is_link(value) and any(hint in str(name).lower() for hint in _COND_KEY_HINTS):
+                source = str(value[0])
+                if source in consumers and source != nid:
+                    absorbed.add(source)
+    heads = sorted(
+        consumers - absorbed,
+        key=lambda nid: (depths[nid], int(nid) if str(nid).isdigit() else 0, str(nid)),
+    )
+
+    sections = []
+    for nid in heads:
+        inputs = _node_inputs(prompt, nid)
+        items = []
+        seen_texts = set()
+        for role in ("positive", "negative"):
+            if role not in inputs:
+                continue
+            for text in _trace_texts(prompt, inputs[role], allowed, role):
+                text = text.strip()
+                if (role, text) not in seen_texts:
+                    seen_texts.add((role, text))
+                    items.append({"role": role, "text": text})
+        if not items:
+            continue
+        node = prompt.get(str(nid)) or {}
+        meta = node.get("_meta") if isinstance(node.get("_meta"), dict) else {}
+        sections.append({
+            "node": str(nid),
+            "title": str(meta.get("title") or node.get("class_type") or ""),
+            "items": items,
+        })
+    return sections
+
+
+def extract_effective_prompts(prompt, filename=None, executed=None):
+    """Prompt text that actually led to `filename`, grouped per sampler.
+
+    Unlike extract_prompt_texts (built for search: every text-encoder string in the graph),
+    this starts at the output node that saved the image and follows the sampler's
+    positive/negative inputs upstream, so unrelated or skipped branches are left out.
+
+    `executed` is an optional list of node ids that really ran (or were served from cache)
+    for this image. A workflow can contain branches that were never executed, such as a
+    skipped refine pass; with the run record those are excluded exactly. Without it every
+    sampler path in the graph is returned, nearest to the output first.
+
+    Returns (sections, pruned): sections is a list of
+    {"node", "title", "items": [{"role": "positive" | "negative" | "other", "text"}]}.
+    """
+    if not isinstance(prompt, dict):
+        return [], False
+
+    allowed = {str(node_id) for node_id in executed} if executed else None
+    sections = _trace_sections(prompt, filename, allowed)
+    pruned = allowed is not None
+    if not sections and pruned:
+        # The run record doesn't match this graph (e.g. ids from a different run): ignore it.
+        sections = _trace_sections(prompt, filename, None)
+        pruned = False
+
+    if not sections:
+        # No recognisable sampler (audio/video/custom pipelines): same strings prompt search uses.
+        seen = set()
+        items = []
+        for text in extract_prompt_texts(prompt):
+            text = text.strip()
+            if text and text not in seen:
+                seen.add(text)
+                items.append({"role": "other", "text": text})
+        if items:
+            sections = [{"node": None, "title": "", "items": items}]
+    return sections, pruned
+
+
 def get_prompt_segments_from_graph(prompt):
     """Return the individual lower-cased prompt strings (one per text input).
 

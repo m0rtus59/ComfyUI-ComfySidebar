@@ -9,6 +9,9 @@ export function createPromptState(pid, initial = {}) {
         promptSearchText: typeof initial.promptSearchText === "string" ? initial.promptSearchText : null,
         nodeOutputs: initial.nodeOutputs ? { ...initial.nodeOutputs } : {},
         nodeTitles: initial.nodeTitles ? { ...initial.nodeTitles } : {},
+        // Ids of the nodes that really ran (or came from cache) in this run; lets the preview
+        // leave out workflow branches that were skipped.
+        executedNodes: Array.isArray(initial.executedNodes) ? [...initial.executedNodes] : [],
         progress: typeof initial.progress === "number" ? initial.progress : 0,
         progressText: initial.progressText || "",
         queueNumber: initial.queueNumber || null,
@@ -41,6 +44,7 @@ export function activatePrompt(state, patch = {}) {
     state.progress = 0;
     state.progressText = "Processing...";
     state.rendered = false;
+    state.executedNodes = [];
     state.startTime = state.startTime || Date.now();
     state.duration = null;
     state._hasValidatedIntermediates = true; // New live prompt; files are fresh

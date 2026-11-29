@@ -1,18 +1,27 @@
 import { t } from "../core/i18n.js";
 import { fetchImagePrompt } from "./mediaActions.js";
 
-/** The server reads prompts from the PNG `prompt` chunk (same as prompt search). */
+/** The server reads prompts from the PNG `prompt` chunk (same source as prompt search). */
 export function canShowPrompt(asset) {
     if (!asset || !asset.filename) return false;
     if (typeof asset.url === "string" && asset.url.startsWith("blob:")) return false;
     return /\.png$/i.test(asset.filename);
 }
 
+const ROLE_STYLES = {
+    positive: { label: "Positive", color: "#86efac" },
+    negative: { label: "Negative", color: "#fca5a5" },
+    other: { label: "Prompt", color: "#9ca3af" }
+};
+
 /**
  * Text panel that fades in from the bottom of the fullscreen preview, on a dark gradient.
  * The caller owns placement (append `element` to the preview container) and the toggle button.
+ *
+ * `getExecutedNodes(asset)` may return the ids of the nodes that really ran for the image,
+ * which lets the server drop workflow branches that were skipped.
  */
-export function createPromptPanel({ onVisibilityChange = () => {} } = {}) {
+export function createPromptPanel({ onVisibilityChange = () => {}, getExecutedNodes = () => null } = {}) {
     const element = document.createElement("div");
     element.className = "comfy-sidebar-preview-prompt";
     Object.assign(element.style, {
@@ -30,91 +39,121 @@ export function createPromptPanel({ onVisibilityChange = () => {} } = {}) {
         position: "relative", overflowY: "auto", minHeight: "0",
         pointerEvents: "auto", userSelect: "text", WebkitUserSelect: "text", cursor: "text",
         color: "#e5e7eb", fontSize: "13px", lineHeight: "1.5", fontFamily: "sans-serif",
-        scrollbarWidth: "thin", scrollbarColor: "#555 transparent", paddingRight: "36px"
+        scrollbarWidth: "thin", scrollbarColor: "#555 transparent"
     });
     // Keep clicks/drags on the text from reaching the zoom/compare handlers underneath.
     for (const type of ["click", "pointerdown", "mousedown", "dblclick"]) {
         body.addEventListener(type, (e) => e.stopPropagation());
     }
-
-    const copyBtn = document.createElement("span");
-    copyBtn.className = "pi pi-copy comfy-sidebar-preview-prompt-copy";
-    copyBtn.title = t("Copy");
-    Object.assign(copyBtn.style, {
-        position: "absolute", top: "64px", right: "164px", width: "26px", height: "26px",
-        display: "none", alignItems: "center", justifyContent: "center",
-        borderRadius: "6px", fontSize: "13px", cursor: "pointer", pointerEvents: "auto",
-        color: "#e2e8f0", background: "rgba(0, 0, 0, 0.55)", border: "1px solid rgba(255, 255, 255, 0.18)"
-    });
-
-    element.append(body, copyBtn);
+    element.appendChild(body);
 
     let open = false;
     let loadToken = 0;
-    let currentTexts = [];
-    let copyTimer = null;
+    const copyTimers = new WeakMap();
+
+    const makeCopyButton = (text) => {
+        const btn = document.createElement("span");
+        btn.className = "pi pi-copy";
+        btn.title = t("Copy");
+        Object.assign(btn.style, {
+            cursor: "pointer", fontSize: "12px", padding: "2px 4px", borderRadius: "4px",
+            color: "#9ca3af", transition: "color 0.15s ease"
+        });
+        btn.onmouseenter = () => { if (btn.className === "pi pi-copy") btn.style.color = "#ffffff"; };
+        btn.onmouseleave = () => { if (btn.className === "pi pi-copy") btn.style.color = "#9ca3af"; };
+        btn.onclick = async (e) => {
+            e.stopPropagation();
+            try {
+                await navigator.clipboard.writeText(text);
+            } catch (err) {
+                console.error("Comfy Sidebar: Failed to copy prompt", err);
+                return;
+            }
+            btn.className = "pi pi-check";
+            btn.style.color = "#4ade80";
+            clearTimeout(copyTimers.get(btn));
+            copyTimers.set(btn, setTimeout(() => {
+                btn.className = "pi pi-copy";
+                btn.style.color = "#9ca3af";
+            }, 1500));
+        };
+        return btn;
+    };
 
     const setMessage = (message) => {
-        currentTexts = [];
         body.replaceChildren();
         const note = document.createElement("div");
         note.textContent = message;
         note.style.opacity = "0.65";
         note.style.fontStyle = "italic";
         body.appendChild(note);
-        copyBtn.style.display = "none";
     };
 
-    const setTexts = (texts) => {
-        currentTexts = texts;
-        body.replaceChildren();
-        texts.forEach((text, index) => {
-            const block = document.createElement("div");
-            block.textContent = text;
-            Object.assign(block.style, { whiteSpace: "pre-wrap", wordBreak: "break-word" });
-            if (index > 0) {
-                Object.assign(block.style, {
-                    marginTop: "10px", paddingTop: "10px",
-                    borderTop: "1px solid rgba(255, 255, 255, 0.16)"
-                });
-            }
-            body.appendChild(block);
+    const smallCaps = (text, color) => {
+        const label = document.createElement("span");
+        label.textContent = text;
+        Object.assign(label.style, {
+            fontSize: "10px", fontWeight: "bold", letterSpacing: "0.8px",
+            textTransform: "uppercase", color
         });
-        copyBtn.style.display = "flex";
+        return label;
+    };
+
+    const setSections = (sections, pruned) => {
+        body.replaceChildren();
+        const multiple = sections.length > 1;
+        let first = true;
+        for (const section of sections) {
+            if (multiple) {
+                const heading = smallCaps(section.title || (section.node ? `#${section.node}` : ""), "#cbd5e1");
+                Object.assign(heading.style, {
+                    display: "block", marginTop: first ? "0" : "14px", paddingBottom: "4px",
+                    borderBottom: "1px solid rgba(255, 255, 255, 0.22)"
+                });
+                body.appendChild(heading);
+            }
+            for (const item of section.items || []) {
+                const style = ROLE_STYLES[item.role] || ROLE_STYLES.other;
+                const block = document.createElement("div");
+                block.style.marginTop = first && !multiple ? "0" : "8px";
+                first = false;
+
+                const head = document.createElement("div");
+                Object.assign(head.style, {
+                    display: "flex", alignItems: "center", justifyContent: "space-between", gap: "8px"
+                });
+                head.append(smallCaps(t(style.label), style.color), makeCopyButton(item.text));
+
+                const text = document.createElement("div");
+                text.textContent = item.text;
+                Object.assign(text.style, { whiteSpace: "pre-wrap", wordBreak: "break-word" });
+
+                block.append(head, text);
+                body.appendChild(block);
+            }
+        }
+        if (multiple && !pruned) {
+            const note = document.createElement("div");
+            note.textContent = t("No run record for this image: branches that were skipped may be listed too.");
+            Object.assign(note.style, { marginTop: "12px", fontSize: "11px", opacity: "0.55", fontStyle: "italic" });
+            body.appendChild(note);
+        }
         body.scrollTop = 0;
     };
-
-    copyBtn.onclick = async (e) => {
-        e.stopPropagation();
-        if (!currentTexts.length) return;
-        try {
-            await navigator.clipboard.writeText(currentTexts.join("\n\n"));
-        } catch (err) {
-            console.error("Comfy Sidebar: Failed to copy prompt", err);
-            return;
-        }
-        copyBtn.className = "pi pi-check comfy-sidebar-preview-prompt-copy";
-        copyBtn.style.color = "#4ade80";
-        clearTimeout(copyTimer);
-        copyTimer = setTimeout(() => {
-            copyBtn.className = "pi pi-copy comfy-sidebar-preview-prompt-copy";
-            copyBtn.style.color = "#e2e8f0";
-        }, 1500);
-    };
-    for (const type of ["pointerdown", "mousedown"]) {
-        copyBtn.addEventListener(type, (e) => e.stopPropagation());
-    }
 
     async function load(asset) {
         const token = ++loadToken;
         // Keep the previous text on screen while the next image's prompt loads (no flicker
         // when stepping through a batch); only show a status line if there is nothing yet.
         if (!body.childElementCount) setMessage(t("Reading prompt..."));
-        const result = await fetchImagePrompt(asset);
+        let executed = null;
+        try { executed = getExecutedNodes(asset); } catch (err) { executed = null; }
+        const result = await fetchImagePrompt(asset, executed);
         if (token !== loadToken || !open) return;
+        const hasText = result.sections.some(section => (section.items || []).length);
         if (result.error) setMessage(t("Could not read the prompt."));
-        else if (!result.texts.length) setMessage(t("No prompt found in this image."));
-        else setTexts(result.texts);
+        else if (!hasText) setMessage(t("No prompt found in this image."));
+        else setSections(result.sections, result.pruned);
     }
 
     const setOpen = (value) => {
@@ -136,8 +175,6 @@ export function createPromptPanel({ onVisibilityChange = () => {} } = {}) {
             loadToken++; // drop any in-flight load
             setOpen(false);
             body.replaceChildren();
-            currentTexts = [];
-            copyBtn.style.display = "none";
         },
         toggle(asset) {
             if (open) this.hide();
@@ -145,7 +182,6 @@ export function createPromptPanel({ onVisibilityChange = () => {} } = {}) {
         },
         destroy() {
             loadToken++;
-            clearTimeout(copyTimer);
             element.remove();
         }
     };

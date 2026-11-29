@@ -542,14 +542,54 @@ export function downloadJson(data, filename) {
     setTimeout(() => URL.revokeObjectURL(url), 1500);
 }
 
+/** The Ctrl-mode "open location" layer of a card: a frosted overlay holding one framed button. */
+export function createCtrlOverlay(label) {
+    const overlay = document.createElement("div");
+    overlay.className = "comfy-sidebar-ctrl-overlay";
+    const button = document.createElement("div");
+    button.className = "comfy-sidebar-ctrl-overlay-btn";
+    const icon = document.createElement("i");
+    icon.className = "pi pi-folder-open";
+    const text = document.createElement("span");
+    text.textContent = label;
+    button.append(icon, text);
+    overlay.appendChild(button);
+    return overlay;
+}
+
+// Elements with a frame that glows toward the cursor (see .comfy-sidebar-card-action-btn::after).
+const GLOW_FRAME_SELECTOR = ".comfy-sidebar-card-action-btn, .comfy-sidebar-ctrl-overlay-btn";
+
 export function setupSpotlightTracker(container, cardSelector = ".comfy-sidebar-card") {
     if (!container) return;
+    let frameUpdate = 0;
+    let lastCard = null, lastX = 0, lastY = 0;
+
+    // Frames need the cursor position relative to themselves, not to the card. Batched in a
+    // frame callback, reads before writes, so moving across many cards never thrashes layout.
+    const updateFrames = () => {
+        frameUpdate = 0;
+        if (!lastCard || !lastCard.isConnected) return;
+        const frames = Array.from(lastCard.querySelectorAll(GLOW_FRAME_SELECTOR));
+        const rects = frames.map(el => el.getBoundingClientRect());
+        frames.forEach((el, index) => {
+            const rect = rects[index];
+            if (!rect.width) return;
+            el.style.setProperty("--fx", `${lastX - rect.left}px`);
+            el.style.setProperty("--fy", `${lastY - rect.top}px`);
+        });
+    };
+
     container.addEventListener("pointermove", (e) => {
         const card = e.target.closest(cardSelector);
         if (card) {
             const rect = card.getBoundingClientRect();
             card.style.setProperty("--mouse-x", `${e.clientX - rect.left}px`);
             card.style.setProperty("--mouse-y", `${e.clientY - rect.top}px`);
+            lastCard = card;
+            lastX = e.clientX;
+            lastY = e.clientY;
+            if (!frameUpdate) frameUpdate = requestAnimationFrame(updateFrames);
         }
     }, { passive: true });
 }

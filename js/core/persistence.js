@@ -40,6 +40,7 @@ export const PersistenceAdapter = {
                     promptSearchText: state.promptSearchText,
                     nodeOutputs: state.nodeOutputs || {},
                     nodeTitles: state.nodeTitles || {}, // Always preserved across restarts
+                    executedNodes: state.executedNodes || [],
                     workflow: includeWorkflow ? state.workflow : null,
                     progress: state.progress || 0,
                     queueNumber: state.queueNumber,

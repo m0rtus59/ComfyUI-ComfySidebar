@@ -155,12 +155,42 @@ export function injectStyles() {
             /* Constant box: Ctrl mode only recolors the border, so size and padding
                never animate. Only colors transition (no slide/grow effects). */
             box-sizing: border-box;
-            border: 1px solid transparent;
+            border: 1px solid color-mix(in srgb, var(--foreground, #ffffff) 16%, transparent);
             transition: background-color 0.15s ease, color 0.15s ease, border-color 0.15s ease,
                         box-shadow 0.15s ease, opacity 0.15s ease !important;
             box-shadow: 0 1px 2px rgba(0, 0, 0, 0.3) !important;
             z-index: 20 !important;
             transform: translateZ(0);
+            position: relative;
+        }
+
+        /* Frames glow with a radial highlight that follows the cursor (same spotlight as the card
+           border). --fx/--fy are the cursor position inside the element, set by
+           setupSpotlightTracker; the ring is the highlight masked down to the 1px frame. */
+        .comfy-sidebar-card-action-btn::after,
+        .comfy-sidebar-ctrl-overlay-btn::after {
+            content: "";
+            position: absolute;
+            inset: -1px;
+            padding: 1px;
+            border-radius: inherit;
+            background: radial-gradient(
+                70px circle at var(--fx, -999px) var(--fy, -999px),
+                color-mix(in srgb, var(--primary, var(--p-primary-color, var(--primary-color, var(--accent, currentColor)))) 90%, #ffffff),
+                transparent 100%
+            );
+            -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+            -webkit-mask-composite: xor;
+            mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+            mask-composite: exclude;
+            pointer-events: none;
+            opacity: 0;
+            transition: opacity 0.12s ease-out;
+        }
+        .comfy-sidebar-card:hover .comfy-sidebar-card-action-btn::after,
+        .comfy-sidebar-card:hover .comfy-sidebar-ctrl-overlay-btn::after,
+        .comfy-sidebar-folder-card:hover .comfy-sidebar-ctrl-overlay-btn::after {
+            opacity: 1;
         }
 
         .comfy-sidebar-card-action-btn:hover {
@@ -168,7 +198,8 @@ export function injectStyles() {
             color: #ffffff !important;
         }
 
-        .comfy-sidebar-move-label {
+        .comfy-sidebar-move-label,
+        .comfy-sidebar-clean-label {
             display: inline;
             margin-left: 5px;
             font-size: 10px;
@@ -268,6 +299,8 @@ export function injectStyles() {
             background-color: #1e3a5f !important;
             color: #ffffff !important;
             border-color: #3b82f6 !important;
+            width: auto !important;
+            padding: 0 8px !important;
         }
 
         body.comfy-sidebar-ctrl-active .comfy-sidebar-btn-del {
@@ -308,15 +341,7 @@ export function injectStyles() {
             left: 0;
             width: 100%;
             height: 100%;
-            /* Same spotlight as the card's ::before (60% accent at 0.65 opacity = ~39%), drawn as the top
-               background layer because the card's own glow sits underneath this frosted surface. */
-            background:
-                radial-gradient(
-                    160px circle at var(--mouse-x, -999px) var(--mouse-y, -999px),
-                    color-mix(in srgb, var(--primary, var(--p-primary-color, var(--primary-color, var(--accent, currentColor)))) 39%, transparent),
-                    transparent 70%
-                ),
-                color-mix(in srgb, var(--card, var(--secondary, #12071f)) 85%, transparent);
+            background: color-mix(in srgb, var(--card, var(--secondary, #12071f)) 85%, transparent);
             backdrop-filter: blur(3px);
             display: flex;
             flex-direction: column;
@@ -329,6 +354,20 @@ export function injectStyles() {
             pointer-events: none;
             transition: opacity 0.15s ease;
             border-radius: 4px;
+        }
+
+        /* The overlay itself stays a plain frosted layer; only the button in it is framed and glows. */
+        .comfy-sidebar-ctrl-overlay-btn {
+            position: relative;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            gap: 6px;
+            padding: 10px 18px;
+            border-radius: 8px;
+            border: 1px solid color-mix(in srgb, var(--foreground, #ffffff) 16%, transparent);
+            background: color-mix(in srgb, #000000 28%, transparent);
+            box-sizing: border-box;
         }
 
         .comfy-sidebar-ctrl-overlay i {
