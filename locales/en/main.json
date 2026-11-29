@@ -175,5 +175,15 @@
   "Similarity threshold": "Similarity threshold",
   "images": "images",
   "similarity": "similarity",
-  "{count} groups · {scanned} PNGs scanned": "{count} groups · {scanned} PNGs scanned"
+  "{count} groups · {scanned} PNGs scanned": "{count} groups · {scanned} PNGs scanned",
+  "Download Without Metadata": "Download Without Metadata",
+  "Could not download the file without metadata.": "Could not download the file without metadata.",
+  "Open in Workflow Tab": "Open in Workflow Tab",
+  "Opened in a workflow tab.": "Opened in a workflow tab.",
+  "Could not open this image as a workflow.": "Could not open this image as a workflow.",
+  "Show Prompt": "Show Prompt",
+  "Hide Prompt": "Hide Prompt",
+  "Reading prompt...": "Reading prompt...",
+  "No prompt found in this image.": "No prompt found in this image.",
+  "Could not read the prompt.": "Could not read the prompt."
 }

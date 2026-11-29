@@ -14,7 +14,7 @@ A compact and powerful layout overhaul for ComfyUI that makes generation results
   
 * **Left or right side:** Choose which side the sidebar appears on in ComfyUI settings.
 
-* **Simplified mouse-friendly workflow** with drag-and-drop support and convenient actions for moving results back into the workflow, opening files, and managing outputs. Hold `Ctrl` for extra actions such as opening an image's location, deleting it directly from your device, or moving a temporary image to your Outputs folder.
+* **Simplified mouse-friendly workflow** with drag-and-drop support and convenient actions for moving results back into the workflow, opening files, and managing outputs. Hold `Ctrl` for extra actions such as opening an image's location, downloading a copy with its metadata stripped (prompt, workflow and EXIF removed, pixels untouched), deleting it directly from your device, or moving a temporary image to your Outputs folder.
 
   <img src="assets/controls.png" alt="ComfySidebar controls overview">
 
@@ -27,6 +27,8 @@ A compact and powerful layout overhaul for ComfyUI that makes generation results
   <img src="assets/gallery.png" alt="ComfySidebar Gallery controls overview">
 
 * **Hotkeys on any keyboard layout:** Shortcuts such as `Q`, `Ctrl+Q` and `Alt+R` keep working while a non-Latin layout (for example Russian) is active. Non-Latin keys are treated as the Latin key in the same physical position, and typing in text fields is not affected. Can be turned off with **Fix non-ASCII keybinds** in the settings.
+
+* **Preview action panel:** the fullscreen preview has a small panel with buttons to open the current image in its own workflow tab without closing the preview, to reveal the prompt it was generated with on a dark gradient over the image (click again to hide it, with a copy button), and to delete it.
 
 * **Runtime preview mode** combined with workflow overview makes ComfyUI practical for running and monitoring workflows in a more streamlined, queue-oriented way.
 

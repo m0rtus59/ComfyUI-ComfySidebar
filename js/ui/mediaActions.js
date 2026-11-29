@@ -1,3 +1,4 @@
+import { app } from "/scripts/app.js";
 import { getSetting, setSetting } from "../core/settings.js";
 import { SettingIds } from "../core/constants.js";
 import { askTrashFallback } from "./deleteFallbackDialog.js";
@@ -54,6 +55,129 @@ export async function openFileOrFolder(img) {
     document.body.appendChild(a);
     a.click();
     a.remove();
+}
+
+const CLEAN_DOWNLOAD_EXTENSIONS = /\.(png|jpe?g|webp)$/i;
+
+/** True for real files on disk in a format whose metadata the server can strip. */
+export function canDownloadClean(asset) {
+    if (!asset || !asset.filename) return false;
+    if (typeof asset.url === "string" && asset.url.startsWith("blob:")) return false;
+    return CLEAN_DOWNLOAD_EXTENSIONS.test(asset.filename);
+}
+
+/** Downloads the file with its embedded metadata (prompt, workflow, EXIF...) removed. */
+export async function downloadCleanFile(asset) {
+    if (!canDownloadClean(asset)) return false;
+    try {
+        const res = await fetch("/comfy-sidebar/download-clean", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+                filename: asset.filename,
+                subfolder: asset.subfolder || "",
+                type: asset.type || "output"
+            })
+        });
+        if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error || res.statusText);
+        const blob = await res.blob();
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement("a");
+        a.href = url;
+        a.download = res.headers.get("X-Clean-Filename")
+            || asset.filename.replace(/(\.[^.]+)$/, "_clean$1");
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        setTimeout(() => URL.revokeObjectURL(url), 1500);
+        return true;
+    } catch (err) {
+        console.error("Comfy Sidebar: Failed to download file without metadata", err);
+        showNotification(t("Could not download the file without metadata."), "error", t("Download Without Metadata"));
+        return false;
+    }
+}
+
+/**
+ * Ctrl-mode card action: download without metadata. `getAsset` is called on click so
+ * cards that switch between images always act on the one currently shown.
+ * Hidden by CSS outside Ctrl mode (see styles.js); callers toggle `display` per asset.
+ */
+export function createCleanDownloadButton(getAsset) {
+    const btn = document.createElement("span");
+    btn.className = "pi pi-shield comfy-sidebar-card-action-btn comfy-sidebar-btn-clean";
+    btn.title = t("Download Without Metadata");
+    btn.onclick = async (ev) => {
+        ev.stopPropagation();
+        if (btn._busy) return;
+        btn._busy = true;
+        btn.style.opacity = "0.5";
+        try {
+            await downloadCleanFile(getAsset());
+        } finally {
+            btn._busy = false;
+            btn.style.opacity = "";
+        }
+    };
+    return btn;
+}
+
+/** Shows/hides a clean-download button for the given asset (inline !important beats the CSS rules). */
+export function syncCleanDownloadButton(btn, asset) {
+    if (!btn) return;
+    if (canDownloadClean(asset)) btn.style.removeProperty("display");
+    else btn.style.setProperty("display", "none", "important");
+}
+
+/** Image formats ComfyUI can read an embedded workflow from. */
+export function canOpenAsWorkflow(asset) {
+    if (!asset || !asset.filename) return false;
+    if (typeof asset.url === "string" && asset.url.startsWith("blob:")) return false;
+    return /\.(png|webp)$/i.test(asset.filename);
+}
+
+/**
+ * Loads a generated image into ComfyUI exactly as if it had been dropped on the canvas
+ * (a PNG with an embedded workflow opens in its own workflow tab).
+ */
+export async function openAssetAsWorkflow(asset) {
+    if (!asset || !asset.filename) return false;
+    try {
+        const src = `/view?filename=${encodeURIComponent(asset.filename)}&type=${asset.type || "output"}&subfolder=${encodeURIComponent(asset.subfolder || "")}`;
+        const res = await fetch(src);
+        if (!res.ok) return false;
+        const blob = await res.blob();
+        const file = new File([blob], asset.filename, { type: blob.type });
+        if (app.handleFile) await app.handleFile(file);
+        else if (app.canvas?.handleDropItem) app.canvas.handleDropItem({ getAsFile: () => file });
+        else return false;
+        return true;
+    } catch (err) {
+        console.error("Comfy Sidebar: Failed to open image as workflow", err);
+        return false;
+    }
+}
+
+/** Prompt strings stored in a PNG, via the same extraction the prompt search uses. */
+export async function fetchImagePrompt(asset) {
+    if (!asset || !asset.filename) return { texts: [], found: false };
+    try {
+        const res = await fetch("/comfy-sidebar/image-prompt", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+                filename: asset.filename,
+                subfolder: asset.subfolder || "",
+                type: asset.type || "output"
+            })
+        });
+        if (!res.ok) return { texts: [], found: false, error: true };
+        const data = await res.json();
+        return { texts: Array.isArray(data.texts) ? data.texts : [], found: !!data.found };
+    } catch (err) {
+        console.error("Comfy Sidebar: Failed to read image prompt", err);
+        return { texts: [], found: false, error: true };
+    }
 }
 
 /**

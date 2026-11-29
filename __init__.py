@@ -11,6 +11,7 @@ from aiohttp import web
 from server import PromptServer
 import folder_paths
 
+from . import image_metadata
 from . import prompt_search
 
 NODE_CLASS_MAPPINGS = {}
@@ -474,6 +475,99 @@ async def open_folder_handler(request):
 
         open_file_in_os(target_path)
         return web.json_response({"success": True, "path": target_path})
+    except Exception as e:
+        return web.json_response({"error": str(e)}, status=400)
+
+
+# --------------------------------------------------------------------------- #
+# Metadata stripping + prompt lookup
+# --------------------------------------------------------------------------- #
+
+_CLEAN_DOWNLOAD_EXTENSIONS = image_metadata.SUPPORTED_EXTENSIONS
+
+
+def _read_file_bytes(path):
+    with open(path, "rb") as f:
+        return f.read()
+
+
+def _resolve_asset_file(data):
+    filename = (data.get("filename") or "").strip()
+    subfolder = (data.get("subfolder") or "").strip()
+    folder_type = (data.get("type") or "output").strip()
+    if not filename:
+        return None
+    path, _ = resolve_existing_path(filename, subfolder, folder_type, strict=True)
+    if not path:
+        path, _ = resolve_existing_path(filename, subfolder, folder_type)
+    return path if path and os.path.isfile(path) else None
+
+
+@PromptServer.instance.routes.post("/comfy-sidebar/download-clean")
+async def download_clean_handler(request):
+    """Send an image with all embedded metadata (prompt, workflow, EXIF, ...) removed."""
+    try:
+        data, error = await _read_json_body(request)
+        if error:
+            return error
+        path = _resolve_asset_file(data)
+        if not path:
+            return web.json_response({"error": "File not found"}, status=404)
+        stem, extension = os.path.splitext(os.path.basename(path))
+        if extension.lower() not in _CLEAN_DOWNLOAD_EXTENSIONS:
+            return web.json_response({"error": "Unsupported file type"}, status=415)
+
+        def work():
+            return image_metadata.strip_image_metadata(_read_file_bytes(path), extension)
+
+        try:
+            cleaned = await asyncio.to_thread(work)
+        except ValueError as e:
+            return web.json_response({"error": str(e)}, status=422)
+
+        download_name = f"{stem}_clean{extension.lower()}"
+        return web.Response(
+            body=cleaned,
+            content_type="application/octet-stream",
+            headers={"X-Clean-Filename": download_name, "Cache-Control": "no-store"},
+        )
+    except Exception as e:
+        return web.json_response({"error": str(e)}, status=400)
+
+
+def _read_image_prompt_texts(path):
+    """Prompt strings of a PNG, found with the same algorithm as prompt search."""
+    with open(path, "rb") as f:
+        prompt = prompt_search.read_png_prompt(f)
+    if prompt is None:
+        return None
+    texts = []
+    seen = set()
+    for text in prompt_search.extract_prompt_texts(prompt):
+        text = text.strip()
+        if text and text not in seen:
+            seen.add(text)
+            texts.append(text)
+    return texts
+
+
+@PromptServer.instance.routes.post("/comfy-sidebar/image-prompt")
+async def image_prompt_handler(request):
+    """Return the text-encoder prompts stored in a PNG's `prompt` chunk."""
+    try:
+        data, error = await _read_json_body(request)
+        if error:
+            return error
+        path = _resolve_asset_file(data)
+        if not path:
+            return web.json_response({"error": "File not found"}, status=404)
+        if not path.lower().endswith(".png"):
+            return web.json_response({"texts": [], "found": False})
+        try:
+            texts = await asyncio.to_thread(_read_image_prompt_texts, path)
+        except Exception:
+            texts = None  # corrupt / non-ComfyUI PNG: same "no prompt" outcome as search
+        return web.json_response({"texts": texts or [], "found": texts is not None})
     except Exception as e:
         return web.json_response({"error": str(e)}, status=400)
 

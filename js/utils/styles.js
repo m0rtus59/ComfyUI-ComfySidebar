@@ -178,6 +178,24 @@ export function injectStyles() {
             letter-spacing: 0.3px;
         }
 
+        /* Fullscreen preview action panel (open as workflow / prompt / delete) */
+        .comfy-sidebar-preview-action-btn {
+            transition: background-color 0.15s ease, color 0.15s ease, border-color 0.15s ease, opacity 0.15s ease;
+        }
+        .comfy-sidebar-preview-action-btn:hover {
+            background: color-mix(in srgb, var(--primary, var(--p-primary-color, #ea580c)) 28%, transparent) !important;
+            color: var(--foreground, #fff) !important;
+        }
+        .comfy-sidebar-preview-action-btn.active {
+            background: color-mix(in srgb, var(--primary, var(--p-primary-color, #ea580c)) 22%, transparent) !important;
+            border-color: var(--primary, var(--p-primary-color, #ea580c)) !important;
+            color: var(--primary, var(--p-primary-color, #ea580c)) !important;
+        }
+        .comfy-sidebar-preview-prompt-copy:hover {
+            border-color: var(--primary, var(--p-primary-color, #ea580c)) !important;
+            color: #ffffff !important;
+        }
+
         /* Fullscreen preview trash button uses the same confirmation glow as card deletes. */
         .comfy-sidebar-preview-delete.confirm-delete,
         .comfy-sidebar-preview-delete.confirm-delete:hover {
@@ -211,8 +229,9 @@ export function injectStyles() {
             border: 1px solid #ef4444 !important;
         }
 
-        /* Move to Outputs is an advanced Queue action: never show it outside Ctrl mode. */
-        .comfy-sidebar-btn-move {
+        /* Move to Outputs and Download Without Metadata are extended actions: never show them outside Ctrl mode. */
+        .comfy-sidebar-btn-move,
+        .comfy-sidebar-btn-clean {
             display: none !important;
         }
 
@@ -227,7 +246,7 @@ export function injectStyles() {
             letter-spacing: 0.3px;
         }
 
-        body.comfy-sidebar-ctrl-active .comfy-sidebar-card-action-btn:not(.comfy-sidebar-btn-del):not(.comfy-sidebar-btn-move) {
+        body.comfy-sidebar-ctrl-active .comfy-sidebar-card-action-btn:not(.comfy-sidebar-btn-del):not(.comfy-sidebar-btn-move):not(.comfy-sidebar-btn-clean) {
             display: none !important;
         }
 
@@ -242,6 +261,13 @@ export function injectStyles() {
             border-color: #22c55e !important;
             width: auto !important;
             padding: 0 8px !important;
+        }
+
+        body.comfy-sidebar-ctrl-active .comfy-sidebar-btn-clean {
+            display: inline-flex !important;
+            background-color: #1e3a5f !important;
+            color: #ffffff !important;
+            border-color: #3b82f6 !important;
         }
 
         body.comfy-sidebar-ctrl-active .comfy-sidebar-btn-del {
@@ -269,6 +295,7 @@ export function injectStyles() {
             to { opacity: 1; }
         }
         body.comfy-sidebar-ctrl-active .comfy-sidebar-btn-move,
+        body.comfy-sidebar-ctrl-active .comfy-sidebar-btn-clean,
         body.comfy-sidebar-ctrl-active .comfy-sidebar-gallery-btn-del,
         body.comfy-sidebar-ctrl-active .comfy-sidebar-btn-del .comfy-sidebar-del-label {
             animation: comfy-sidebar-fade-in 0.15s ease both;
@@ -281,7 +308,15 @@ export function injectStyles() {
             left: 0;
             width: 100%;
             height: 100%;
-            background: color-mix(in srgb, var(--card, var(--secondary, #12071f)) 85%, transparent);
+            /* Same spotlight as the card's ::before (60% accent at 0.65 opacity = ~39%), drawn as the top
+               background layer because the card's own glow sits underneath this frosted surface. */
+            background:
+                radial-gradient(
+                    160px circle at var(--mouse-x, -999px) var(--mouse-y, -999px),
+                    color-mix(in srgb, var(--primary, var(--p-primary-color, var(--primary-color, var(--accent, currentColor)))) 39%, transparent),
+                    transparent 70%
+                ),
+                color-mix(in srgb, var(--card, var(--secondary, #12071f)) 85%, transparent);
             backdrop-filter: blur(3px);
             display: flex;
             flex-direction: column;

@@ -169,5 +169,15 @@
   "Similarity threshold": "Порог сходства",
   "images": "изображений",
   "similarity": "сходство",
-  "{count} groups · {scanned} PNGs scanned": "Групп: {count} · Просканировано PNG: {scanned}"
+  "{count} groups · {scanned} PNGs scanned": "Групп: {count} · Просканировано PNG: {scanned}",
+  "Download Without Metadata": "Скачать без метаданных",
+  "Could not download the file without metadata.": "Не удалось скачать файл без метаданных.",
+  "Open in Workflow Tab": "Открыть во вкладке воркфлоу",
+  "Opened in a workflow tab.": "Открыто во вкладке воркфлоу.",
+  "Could not open this image as a workflow.": "Не удалось открыть это изображение как воркфлоу.",
+  "Show Prompt": "Показать промпт",
+  "Hide Prompt": "Скрыть промпт",
+  "Reading prompt...": "Чтение промпта...",
+  "No prompt found in this image.": "В этом изображении промпт не найден.",
+  "Could not read the prompt.": "Не удалось прочитать промпт."
 }

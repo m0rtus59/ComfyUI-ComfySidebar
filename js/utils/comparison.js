@@ -6,7 +6,8 @@ import { SidebarOverlay } from "./overlay.js";
 import { store } from "../core/store.js";
 import { PromptStatus } from "../core/constants.js";
 import { t } from "../core/i18n.js";
-import { deleteFileOnServer, removeImageFromNodeOutputs } from "../ui/mediaActions.js";
+import { deleteFileOnServer, removeImageFromNodeOutputs, canOpenAsWorkflow, openAssetAsWorkflow } from "../ui/mediaActions.js";
+import { createPromptPanel, canShowPrompt } from "../ui/previewPromptPanel.js";
 import { showNotification } from "./nodeRenumber.js";
 
 let activeComparisonViewer = null;
@@ -937,6 +938,26 @@ function createComparisonViewer(baseSrc, onDestroy = () => {}, navigationItems =
         color: "var(--fg-color, #eee)", fontSize: "18px", cursor: "pointer",
         zIndex: "35", pointerEvents: "auto", backdropFilter: "blur(8px)"
     };
+    // Buttons inside the bottom-right action panel: flat, the panel itself carries the frosted surface.
+    const actionButtonStyle = {
+        width: "30px", height: "30px", padding: "0", lineHeight: "1", appearance: "none",
+        borderRadius: "6px", border: "1px solid transparent", background: "transparent",
+        color: "var(--fg-color, #eee)", fontSize: "15px", cursor: "pointer",
+        alignItems: "center", justifyContent: "center", pointerEvents: "auto"
+    };
+    const createActionButton = (iconClass, title) => {
+        const button = document.createElement("button");
+        button.type = "button";
+        button.className = "comfy-sidebar-preview-action-btn";
+        button.title = title;
+        Object.assign(button.style, actionButtonStyle, { display: "none" });
+        const icon = document.createElement("span");
+        icon.className = iconClass;
+        Object.assign(icon.style, { display: "block", lineHeight: "1", pointerEvents: "none" });
+        button.appendChild(icon);
+        return button;
+    };
+
     const prevButton = document.createElement("button");
     prevButton.type = "button";
     prevButton.title = t("Previous image (←)");
@@ -963,13 +984,9 @@ function createComparisonViewer(baseSrc, onDestroy = () => {}, navigationItems =
 
     const deleteButton = document.createElement("button");
     deleteButton.type = "button";
-    deleteButton.className = "comfy-sidebar-preview-delete";
+    deleteButton.className = "comfy-sidebar-preview-delete comfy-sidebar-preview-action-btn";
     deleteButton.title = t("Delete current image");
-    Object.assign(deleteButton.style, navButtonStyle, {
-        top: "auto", bottom: "24px", right: "24px", transform: "none",
-        padding: "0", lineHeight: "1", appearance: "none",
-        fontSize: "15px", display: "none", alignItems: "center", justifyContent: "center"
-    });
+    Object.assign(deleteButton.style, actionButtonStyle, { display: "none" });
     const deleteIcon = document.createElement("span");
     deleteIcon.className = "pi pi-trash";
     Object.assign(deleteIcon.style, {
@@ -977,6 +994,50 @@ function createComparisonViewer(baseSrc, onDestroy = () => {}, navigationItems =
         transform: "none"
     });
     deleteButton.appendChild(deleteIcon);
+
+    const workflowButton = createActionButton("pi pi-external-link", t("Open in Workflow Tab"));
+    const promptButton = createActionButton("pi pi-align-left", t("Show Prompt"));
+    const actionsPanel = document.createElement("div");
+    actionsPanel.className = "comfy-sidebar-preview-actions";
+    Object.assign(actionsPanel.style, {
+        position: "absolute", right: "24px", bottom: "24px", zIndex: "35",
+        display: "none", gap: "2px", padding: "3px", borderRadius: "9px",
+        border: "1px solid var(--border, var(--border-color, rgba(255, 255, 255, 0.18)))",
+        background: "color-mix(in srgb, var(--card, #181818) 88%, transparent)",
+        backdropFilter: "blur(8px)", boxShadow: "0 2px 8px rgba(0, 0, 0, 0.3)",
+        pointerEvents: "auto"
+    });
+    actionsPanel.append(workflowButton, promptButton, deleteButton);
+
+    const promptPanel = createPromptPanel({
+        onVisibilityChange: (isOpen) => {
+            promptButton.classList.toggle("active", isOpen);
+            promptButton.title = isOpen ? t("Hide Prompt") : t("Show Prompt");
+        }
+    });
+    overlay.addCleanup(() => promptPanel.destroy());
+
+    workflowButton.onclick = async (e) => {
+        e.stopPropagation();
+        if (workflowButton.dataset.busy) return;
+        const asset = navAssets[navIndex];
+        workflowButton.dataset.busy = "1";
+        workflowButton.style.opacity = "0.5";
+        // The preview stays open: the workflow loads into its own tab behind it.
+        const opened = await openAssetAsWorkflow(asset);
+        workflowButton.style.opacity = "";
+        delete workflowButton.dataset.busy;
+        showNotification(
+            opened ? t("Opened in a workflow tab.") : t("Could not open this image as a workflow."),
+            opened ? "success" : "error",
+            t("Open in Workflow Tab")
+        );
+    };
+    promptButton.onclick = (e) => {
+        e.stopPropagation();
+        promptPanel.toggle(navAssets[navIndex]);
+    };
+
     attachDeleteConfirmation(deleteButton, {
         canDiskDelete: false,
         idleTitle: t("Delete current image"),
@@ -1017,13 +1078,28 @@ function createComparisonViewer(baseSrc, onDestroy = () => {}, navigationItems =
         prevButton.style.display = nextButton.style.display = visible ? "flex" : "none";
         prevButton.style.alignItems = nextButton.style.alignItems = "center";
         prevButton.style.justifyContent = nextButton.style.justifyContent = "center";
-        deleteButton.style.display = navAssets[navIndex] && typeof previewOptions.onDelete === "function" ? "flex" : "none";
+        updateActions();
+    };
+    const updateActions = () => {
+        const asset = navAssets[navIndex];
+        const showDelete = !!asset && typeof previewOptions.onDelete === "function";
+        const showWorkflow = canOpenAsWorkflow(asset);
+        const showPrompt = canShowPrompt(asset);
+        deleteButton.style.display = showDelete ? "flex" : "none";
+        workflowButton.style.display = showWorkflow ? "flex" : "none";
+        promptButton.style.display = showPrompt ? "flex" : "none";
+        actionsPanel.style.display = showDelete || showWorkflow || showPrompt ? "flex" : "none";
+        // An open prompt view follows the image: re-read it for the new one, or close it
+        // if this image has no readable prompt (e.g. a jpg).
+        if (!showPrompt) promptPanel.hide();
+        else if (promptPanel.isOpen) promptPanel.show(asset);
     };
     navigate = (delta) => {
         if (!navItems.length || (navItems.length < 2 && delta !== 0)) return;
         navIndex = (navIndex + delta + navItems.length) % navItems.length;
         const targetSrc = navItems[navIndex];
         if (!targetSrc) return;
+        updateActions();
         if (mediaB) {
             cleanupMedia(mediaB);
             mediaB.remove();
@@ -1053,7 +1129,7 @@ function createComparisonViewer(baseSrc, onDestroy = () => {}, navigationItems =
     };
     prevButton.onclick = (e) => { e.stopPropagation(); navigate(-1); };
     nextButton.onclick = (e) => { e.stopPropagation(); navigate(1); };
-    overlay.container.append(prevButton, nextButton, deleteButton);
+    overlay.container.append(prevButton, nextButton, promptPanel.element, actionsPanel);
     updateNavigation();
 
     return {

@@ -1,5 +1,6 @@
 import { app } from "/scripts/app.js";
 import { store } from "../core/store.js";
+import { openAssetAsWorkflow } from "../ui/mediaActions.js";
 
 async function promoteOrUploadToInput(imageObj) {
     // 1. Try server-side promotion first (no browser RAM/re-upload overhead)
@@ -116,15 +117,7 @@ async function handleMediaDrop(e) {
                 }
             }
         } else {
-            const src = `/view?filename=${encodeURIComponent(filename)}&type=${type}&subfolder=${encodeURIComponent(subfolder)}`;
-            const res = await fetch(src);
-            if (res.ok) {
-                const blob = await res.blob();
-                const file = new File([blob], filename, { type: blob.type });
-                if (app.handleFile) await app.handleFile(file);
-                else if (app.canvas?.handleDropItem) app.canvas.handleDropItem({ getAsFile: () => file });
-                return true;
-            }
+            return await openAssetAsWorkflow({ filename, type, subfolder });
         }
     } catch (err) {
         console.error("Comfy Sidebar: Failed to handle dropped native URL:", err);

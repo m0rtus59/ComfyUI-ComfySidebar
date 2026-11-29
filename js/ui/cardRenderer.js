@@ -2,7 +2,7 @@ import { PromptStatus } from "../core/constants.js";
 import { t } from "../core/i18n.js";
 import { store } from "../core/store.js";
 import { renderCardImages } from "./mediaPreview.js";
-import { copyImageToClipboard, deleteFilesWithFeedback, moveTempImageToOutput, updateMovedImageReferences, findNodeIdForImage, removeImageFromNodeOutputs } from "./mediaActions.js";
+import { copyImageToClipboard, createCleanDownloadButton, syncCleanDownloadButton, deleteFilesWithFeedback, moveTempImageToOutput, updateMovedImageReferences, findNodeIdForImage, removeImageFromNodeOutputs } from "./mediaActions.js";
 import { centerAndSelectCanvasNode } from "../comfy/adapter.js";
 import { getRunOutputs, extractWorkflowFromPng, isImageFormat, animateCardRemoval, downloadJson, getScrollContainer, attachDeleteConfirmation } from "../utils/utils.js";
 import { showFullscreenPreview } from "../utils/comparison.js";
@@ -119,6 +119,9 @@ export function syncCardButtonVisibility(cardObj, state) {
             cardObj.btnJson.style.setProperty("display", "none", "important");
         }
     }
+
+    // Ctrl-mode action: only offered for the image currently shown, if it is a real file.
+    syncCleanDownloadButton(cardObj.btnClean, currentImg);
 
     if (cardObj.btnDel) {
         cardObj.btnDel.style.removeProperty("display");
@@ -491,6 +494,12 @@ export function getOrCreateCard(state, callbacks = {}) {
     btnImg.className = "pi pi-image comfy-sidebar-card-action-btn";
     btnImg.title = t("Download Object");
 
+    const btnClean = createCleanDownloadButton(() => {
+        const liveState = store.getPrompt(state.pid) || state;
+        return liveState.images?.[cardObj.currentImageIndex || 0];
+    });
+    btnClean.style.setProperty("display", "none", "important");
+
     const btnCopy = document.createElement("span");
     btnCopy.className = "pi pi-copy comfy-sidebar-card-action-btn";
     btnCopy.title = t("Copy to Clipboard");
@@ -531,7 +540,7 @@ export function getOrCreateCard(state, callbacks = {}) {
     leftHoverBtn.className = "pi pi-images comfy-sidebar-card-action-btn";
     leftHoverBtn.title = t("View all intermediate outputs");
 
-    hoverPanel.append(btnImg, btnJson, btnMove, btnDel);
+    hoverPanel.append(btnImg, btnClean, btnJson, btnMove, btnDel);
     leftHoverPanel.append(btnCopy, btnFocus, leftHoverBtn);
 
     // Appending grid FIRST ensures overlays (badges, cancel button) naturally render on top
@@ -552,6 +561,7 @@ export function getOrCreateCard(state, callbacks = {}) {
         btnFocus,
         leftHoverBtn,
         btnImg,
+        btnClean,
         btnCopy,
         btnJson,
         btnDel,
