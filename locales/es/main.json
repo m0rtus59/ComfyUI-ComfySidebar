@@ -158,5 +158,21 @@
   "Similarity threshold": "Umbral de similitud",
   "images": "imágenes",
   "similarity": "similitud",
-  "{count} groups · {scanned} PNGs scanned": "{count} grupos · {scanned} archivos PNG analizados"
+  "{count} groups · {scanned} PNGs scanned": "{count} grupos · {scanned} archivos PNG analizados",
+  "Download Without Metadata": "Descargar sin metadatos",
+  "Could not download the file without metadata.": "No se pudo descargar el archivo sin metadatos.",
+  "Open in Workflow Tab": "Abrir en una pestaña de flujo de trabajo",
+  "Opened in a workflow tab.": "Abierto en una pestaña de flujo de trabajo.",
+  "Could not open this image as a workflow.": "No se pudo abrir esta imagen como flujo de trabajo.",
+  "Show Prompt": "Mostrar prompt",
+  "Hide Prompt": "Ocultar prompt",
+  "Reading prompt...": "Leyendo prompt...",
+  "No prompt found in this image.": "No se encontró ningún prompt en esta imagen.",
+  "Could not read the prompt.": "No se pudo leer el prompt.",
+  "Positive": "Positivo",
+  "Negative": "Negativo",
+  "Prompt": "Prompt",
+  "No run record for this image: branches that were skipped may be listed too.": "Sin registro de ejecución de esta imagen: también pueden aparecer ramas que se omitieron.",
+  "No Meta": "Sin meta",
+  "Other text in the workflow": "Otro texto del flujo de trabajo"
 }

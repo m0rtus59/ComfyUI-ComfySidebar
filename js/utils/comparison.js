@@ -531,6 +531,8 @@ function createComparisonViewer(baseSrc, onDestroy = () => {}, navigationItems =
     let navAssets = Array.isArray(previewOptions.assets) ? previewOptions.assets.slice() : [];
     let navIndex = Math.max(0, Math.min(startIndex, navItems.length - 1));
     let navigate = () => {};
+    // Assigned once the action bar exists; called whenever a comparison starts or ends.
+    let updateActionBar = () => {};
 
     const overlay = new SidebarOverlay({
         zIndex: 1100,
@@ -543,7 +545,7 @@ function createComparisonViewer(baseSrc, onDestroy = () => {}, navigationItems =
                 e.preventDefault();
                 e.stopPropagation();
                 navigate(e.key === "ArrowRight" ? 1 : -1);
-            } else if (e.key === "Delete" && !e.repeat && navAssets[navIndex] && typeof previewOptions.onDelete === "function") {
+            } else if (e.key === "Delete" && !e.repeat && !mediaB && navAssets[navIndex] && typeof previewOptions.onDelete === "function") {
                 e.preventDefault();
                 e.stopPropagation();
                 // Uses the same two-step confirmation state as clicking the trash icon.
@@ -699,6 +701,7 @@ function createComparisonViewer(baseSrc, onDestroy = () => {}, navigationItems =
     }
 
     const syncImageScales = () => {
+        updateActionBar();
         if (!mediaA) return;
         const wA = mediaA.naturalWidth || mediaA.videoWidth || 0;
         const hA = mediaA.naturalHeight || mediaA.videoHeight || 0;
@@ -1105,31 +1108,36 @@ function createComparisonViewer(baseSrc, onDestroy = () => {}, navigationItems =
         prevButton.style.justifyContent = nextButton.style.justifyContent = "center";
         updateActions();
     };
-    const updateActions = () => {
+    // While two images are compared, "the current image" is ambiguous, so the whole bar goes away.
+    updateActionBar = () => {
         const asset = navAssets[navIndex];
-        const showDelete = !!asset && typeof previewOptions.onDelete === "function";
-        const showWorkflow = canOpenAsWorkflow(asset);
-        const showPrompt = canShowPrompt(asset);
+        const comparing = !!mediaB;
+        const showDelete = !comparing && !!asset && typeof previewOptions.onDelete === "function";
+        const showWorkflow = !comparing && canOpenAsWorkflow(asset);
+        const showPrompt = !comparing && canShowPrompt(asset);
         deleteButton.style.display = showDelete ? "flex" : "none";
         workflowButton.style.display = showWorkflow ? "flex" : "none";
         promptButton.style.display = showPrompt ? "flex" : "none";
         actionsPanel.style.display = showDelete || showWorkflow || showPrompt ? "flex" : "none";
-        // An open prompt view follows the image: re-read it for the new one, or close it
-        // if this image has no readable prompt (e.g. a jpg).
+        // Closed with the bar: for a jpg (no readable prompt) or while comparing.
         if (!showPrompt) promptPanel.hide();
-        else if (promptPanel.isOpen) promptPanel.show(asset);
+    };
+    // On navigation an open prompt view follows the image: re-read it for the new one.
+    const updateActions = () => {
+        updateActionBar();
+        if (promptPanel.isOpen) promptPanel.show(navAssets[navIndex]);
     };
     navigate = (delta) => {
         if (!navItems.length || (navItems.length < 2 && delta !== 0)) return;
         navIndex = (navIndex + delta + navItems.length) % navItems.length;
         const targetSrc = navItems[navIndex];
         if (!targetSrc) return;
-        updateActions();
         if (mediaB) {
             cleanupMedia(mediaB);
             mediaB.remove();
             mediaB = null;
         }
+        updateActions();
         slider.style.display = "none";
         // Keep the current frame visible while the next image loads to avoid a blank flash.
         const preload = new Image();
@@ -1196,6 +1204,7 @@ function createComparisonViewer(baseSrc, onDestroy = () => {}, navigationItems =
                 mediaB.style.pointerEvents = "none";
                 mediaB.onload = syncImageScales;
                 wrapper.appendChild(mediaB);
+                updateActionBar();
                 if (mediaB.complete && mediaB.naturalWidth) syncImageScales();
             } else {
                 if (mediaB) {
@@ -1203,6 +1212,7 @@ function createComparisonViewer(baseSrc, onDestroy = () => {}, navigationItems =
                     mediaB.remove();
                     mediaB = null;
                 }
+                updateActionBar();
                 slider.style.display = "none";
                 hidePlaceholder();
                 mediaA.src = targetSrc;

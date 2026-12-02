@@ -158,5 +158,21 @@
   "Similarity threshold": "유사도 임계값",
   "images": "개 이미지",
   "similarity": "유사도",
-  "{count} groups · {scanned} PNGs scanned": "그룹 {count}개 · PNG {scanned}개 스캔 완료"
+  "{count} groups · {scanned} PNGs scanned": "그룹 {count}개 · PNG {scanned}개 스캔 완료",
+  "Download Without Metadata": "메타데이터 없이 다운로드",
+  "Could not download the file without metadata.": "메타데이터 없이 파일을 다운로드하지 못했습니다.",
+  "Open in Workflow Tab": "워크플로 탭에서 열기",
+  "Opened in a workflow tab.": "워크플로 탭에서 열었습니다.",
+  "Could not open this image as a workflow.": "이 이미지를 워크플로로 열 수 없습니다.",
+  "Show Prompt": "프롬프트 보기",
+  "Hide Prompt": "프롬프트 숨기기",
+  "Reading prompt...": "프롬프트 읽는 중...",
+  "No prompt found in this image.": "이 이미지에서 프롬프트를 찾을 수 없습니다.",
+  "Could not read the prompt.": "프롬프트를 읽을 수 없습니다.",
+  "Positive": "긍정",
+  "Negative": "부정",
+  "Prompt": "프롬프트",
+  "No run record for this image: branches that were skipped may be listed too.": "이 이미지의 실행 기록이 없습니다. 건너뛴 분기도 표시될 수 있습니다.",
+  "No Meta": "메타 없음",
+  "Other text in the workflow": "워크플로의 기타 텍스트"
 }

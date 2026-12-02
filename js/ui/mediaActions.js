@@ -105,11 +105,11 @@ export async function downloadCleanFile(asset) {
  */
 export function createCleanDownloadButton(getAsset) {
     const btn = document.createElement("span");
-    btn.className = "pi pi-shield comfy-sidebar-card-action-btn comfy-sidebar-btn-clean";
+    btn.className = "pi pi-download comfy-sidebar-card-action-btn comfy-sidebar-btn-clean";
     btn.title = t("Download Without Metadata");
     const label = document.createElement("span");
     label.className = "comfy-sidebar-clean-label";
-    label.textContent = t("No Metadata");
+    label.textContent = t("No Meta");
     btn.appendChild(label);
     btn.onclick = async (ev) => {
         ev.stopPropagation();

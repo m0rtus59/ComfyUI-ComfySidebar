@@ -9,6 +9,7 @@ export async function openSimilarPromptsDialog(currentSubfolder = "") {
     let requestId = 0;
     let requestController = null;
     let debounce = null;
+    let searchQuery = "";
 
     const closeGroupViewer = () => {
         requestController?.abort();
@@ -50,6 +51,31 @@ export async function openSimilarPromptsDialog(currentSubfolder = "") {
         display: "flex", alignItems: "center", flexWrap: "wrap", gap: "18px",
         fontSize: "12px", flex: "none", padding: "4px 0"
     });
+    // Same filter as the Gallery: matches filenames and prompt metadata of the PNGs, and only the
+    // matching images are grouped by similarity.
+    const searchBox = document.createElement("div");
+    Object.assign(searchBox.style, {
+        display: "flex", alignItems: "center", flex: "1 1 220px", maxWidth: "340px", minWidth: "160px",
+        background: "var(--card, var(--secondary, var(--comfy-input-bg, #181818)))",
+        border: "1px solid var(--border, var(--border-color, #555))", borderRadius: "4px",
+        padding: "2px 8px", boxSizing: "border-box", height: "26px"
+    });
+    const searchIcon = document.createElement("span");
+    searchIcon.className = "pi pi-search";
+    Object.assign(searchIcon.style, { fontSize: "11px", opacity: "0.6", marginRight: "6px" });
+    const searchInput = document.createElement("input");
+    Object.assign(searchInput, { type: "text", placeholder: t("Search filenames or prompt metadata...") });
+    Object.assign(searchInput.style, {
+        flex: "1", minWidth: "0", background: "transparent", border: "none", outline: "none",
+        color: "var(--comfy-input-color, var(--fg-color, #eee))", fontSize: "11px", padding: "0"
+    });
+    const searchClear = document.createElement("span");
+    searchClear.className = "pi pi-times comfy-sidebar-icon-btn";
+    searchClear.title = t("Clear & Close Search");
+    Object.assign(searchClear.style, { marginLeft: "6px", display: "none" });
+    searchBox.append(searchIcon, searchInput, searchClear);
+    controls.appendChild(searchBox);
+
     const thresholdLabel = document.createElement("label");
     thresholdLabel.textContent = t("Similarity threshold");
     Object.assign(thresholdLabel.style, { display: "flex", alignItems: "center", gap: "10px", lineHeight: "1" });
@@ -150,6 +176,7 @@ export async function openSimilarPromptsDialog(currentSubfolder = "") {
                 subfolder: currentSubfolder,
                 threshold: (Number(threshold.value) / 100).toFixed(2)
             });
+            if (searchQuery) params.set("search", searchQuery);
             const response = await fetch("/comfy-sidebar/gallery/similar-prompts?" + params.toString(), {
                 signal: controller.signal
             });
@@ -308,8 +335,33 @@ export async function openSimilarPromptsDialog(currentSubfolder = "") {
             results.appendChild(message);
         } finally {
             if (requestController === controller) requestController = null;
+            if (id === requestId) searchIcon.className = "pi pi-search";
         }
     };
+
+    const applySearch = () => {
+        searchQuery = searchInput.value.trim();
+        searchClear.style.display = searchInput.value ? "" : "none";
+        searchIcon.className = "pi pi-spin pi-spinner";
+        clearTimeout(debounce);
+        debounce = setTimeout(loadGroups, 350);
+    };
+    searchInput.addEventListener("input", applySearch);
+    searchClear.onclick = (e) => {
+        e.stopPropagation();
+        searchInput.value = "";
+        applySearch();
+        searchInput.focus();
+    };
+    searchInput.addEventListener("keydown", (e) => {
+        // Esc clears an active search first; with an empty box it closes the view as usual.
+        if (e.key === "Escape" && searchInput.value) {
+            e.preventDefault();
+            e.stopPropagation();
+            searchInput.value = "";
+            applySearch();
+        }
+    });
 
     threshold.addEventListener("input", () => {
         thresholdValue.textContent = threshold.value + "%";

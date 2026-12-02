@@ -158,5 +158,21 @@
   "Similarity threshold": "相似度門檻",
   "images": "張圖片",
   "similarity": "相似度",
-  "{count} groups · {scanned} PNGs scanned": "{count} 個群組 · 已掃描 {scanned} 張 PNG"
+  "{count} groups · {scanned} PNGs scanned": "{count} 個群組 · 已掃描 {scanned} 張 PNG",
+  "Download Without Metadata": "下載（不含元資料）",
+  "Could not download the file without metadata.": "無法下載不含元資料的檔案。",
+  "Open in Workflow Tab": "在工作流程分頁中開啟",
+  "Opened in a workflow tab.": "已在工作流程分頁中開啟。",
+  "Could not open this image as a workflow.": "無法將此圖片作為工作流程開啟。",
+  "Show Prompt": "顯示提示詞",
+  "Hide Prompt": "隱藏提示詞",
+  "Reading prompt...": "正在讀取提示詞...",
+  "No prompt found in this image.": "此圖片中找不到提示詞。",
+  "Could not read the prompt.": "無法讀取提示詞。",
+  "Positive": "正向",
+  "Negative": "反向",
+  "Prompt": "提示詞",
+  "No run record for this image: branches that were skipped may be listed too.": "此圖片沒有執行記錄：被略過的分支也可能被列出。",
+  "No Meta": "無元資料",
+  "Other text in the workflow": "工作流程中的其他文字"
 }

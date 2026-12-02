@@ -158,5 +158,21 @@
   "Similarity threshold": "相似度阈值",
   "images": "张图片",
   "similarity": "相似度",
-  "{count} groups · {scanned} PNGs scanned": "{count} 个分组 · 已扫描 {scanned} 张 PNG"
+  "{count} groups · {scanned} PNGs scanned": "{count} 个分组 · 已扫描 {scanned} 张 PNG",
+  "Download Without Metadata": "下载（不含元数据）",
+  "Could not download the file without metadata.": "无法下载不含元数据的文件。",
+  "Open in Workflow Tab": "在工作流标签页中打开",
+  "Opened in a workflow tab.": "已在工作流标签页中打开。",
+  "Could not open this image as a workflow.": "无法将此图像作为工作流打开。",
+  "Show Prompt": "显示提示词",
+  "Hide Prompt": "隐藏提示词",
+  "Reading prompt...": "正在读取提示词...",
+  "No prompt found in this image.": "此图像中未找到提示词。",
+  "Could not read the prompt.": "无法读取提示词。",
+  "Positive": "正向",
+  "Negative": "反向",
+  "Prompt": "提示词",
+  "No run record for this image: branches that were skipped may be listed too.": "此图像没有运行记录：被跳过的分支也可能被列出。",
+  "No Meta": "无元数据",
+  "Other text in the workflow": "工作流中的其他文本"
 }

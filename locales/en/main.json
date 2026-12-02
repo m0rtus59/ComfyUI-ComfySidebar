@@ -190,5 +190,6 @@
   "Negative": "Negative",
   "Prompt": "Prompt",
   "No run record for this image: branches that were skipped may be listed too.": "No run record for this image: branches that were skipped may be listed too.",
-  "No Metadata": "No Metadata"
+  "No Meta": "No Meta",
+  "Other text in the workflow": "Other text in the workflow"
 }

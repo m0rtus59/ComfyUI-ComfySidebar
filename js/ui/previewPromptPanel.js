@@ -26,10 +26,11 @@ export function createPromptPanel({ onVisibilityChange = () => {}, getExecutedNo
     element.className = "comfy-sidebar-preview-prompt";
     Object.assign(element.style, {
         position: "absolute", left: "6px", right: "6px", bottom: "0",
-        display: "none", flexDirection: "column", maxHeight: "55%",
-        // Leaves room for the preview's action panel in the bottom-right corner.
-        padding: "64px 160px 24px 24px", boxSizing: "border-box",
-        background: "linear-gradient(to top, rgba(0, 0, 0, 0.92) 0%, rgba(0, 0, 0, 0.8) 55%, rgba(0, 0, 0, 0) 100%)",
+        display: "none", flexDirection: "column", maxHeight: "78%",
+        // Tall on purpose: LLM-enhanced prompts run long. Right padding leaves room for the
+        // preview's action panel in the bottom-right corner.
+        padding: "120px 160px 28px 28px", boxSizing: "border-box",
+        background: "linear-gradient(to top, rgba(0, 0, 0, 0.95) 0%, rgba(0, 0, 0, 0.88) 55%, rgba(0, 0, 0, 0.6) 80%, rgba(0, 0, 0, 0) 100%)",
         // The faded top edge must not swallow clicks meant for the image behind it.
         pointerEvents: "none", zIndex: "32"
     });
@@ -38,7 +39,7 @@ export function createPromptPanel({ onVisibilityChange = () => {}, getExecutedNo
     Object.assign(body.style, {
         position: "relative", overflowY: "auto", minHeight: "0",
         pointerEvents: "auto", userSelect: "text", WebkitUserSelect: "text", cursor: "text",
-        color: "#e5e7eb", fontSize: "13px", lineHeight: "1.5", fontFamily: "sans-serif",
+        color: "#e5e7eb", fontSize: "14px", lineHeight: "1.55", fontFamily: "sans-serif",
         scrollbarWidth: "thin", scrollbarColor: "#555 transparent"
     });
     // Keep clicks/drags on the text from reaching the zoom/compare handlers underneath.
@@ -101,11 +102,17 @@ export function createPromptPanel({ onVisibilityChange = () => {}, getExecutedNo
 
     const setSections = (sections, pruned) => {
         body.replaceChildren();
-        const multiple = sections.length > 1;
+        const samplerSections = sections.filter(section => section.kind !== "other").length;
+        const multiple = samplerSections > 1;
         let first = true;
         for (const section of sections) {
-            if (multiple) {
-                const heading = smallCaps(section.title || (section.node ? `#${section.node}` : ""), "#cbd5e1");
+            const isOther = section.kind === "other";
+            // Sampler sections are titled only when there are several; the "other text" list always is.
+            if (isOther || multiple) {
+                const headingText = isOther
+                    ? t("Other text in the workflow")
+                    : (section.title || (section.node ? `#${section.node}` : ""));
+                const heading = smallCaps(headingText, "#cbd5e1");
                 Object.assign(heading.style, {
                     display: "block", marginTop: first ? "0" : "14px", paddingBottom: "4px",
                     borderBottom: "1px solid rgba(255, 255, 255, 0.22)"
@@ -115,14 +122,16 @@ export function createPromptPanel({ onVisibilityChange = () => {}, getExecutedNo
             for (const item of section.items || []) {
                 const style = ROLE_STYLES[item.role] || ROLE_STYLES.other;
                 const block = document.createElement("div");
-                block.style.marginTop = first && !multiple ? "0" : "8px";
+                block.style.marginTop = first && !(isOther || multiple) ? "0" : "8px";
                 first = false;
 
                 const head = document.createElement("div");
                 Object.assign(head.style, {
                     display: "flex", alignItems: "center", justifyContent: "space-between", gap: "8px"
                 });
-                head.append(smallCaps(t(style.label), style.color), makeCopyButton(item.text));
+                // Free-text items are labeled with the node they came from.
+                const labelText = isOther ? (item.label || t(style.label)) : t(style.label);
+                head.append(smallCaps(labelText, style.color), makeCopyButton(item.text));
 
                 const text = document.createElement("div");
                 text.textContent = item.text;

@@ -158,5 +158,21 @@
   "Similarity threshold": "حدّ التشابه",
   "images": "صور",
   "similarity": "التشابه",
-  "{count} groups · {scanned} PNGs scanned": "{count} مجموعة · تم فحص {scanned} صورة PNG"
+  "{count} groups · {scanned} PNGs scanned": "{count} مجموعة · تم فحص {scanned} صورة PNG",
+  "Download Without Metadata": "تنزيل بدون بيانات وصفية",
+  "Could not download the file without metadata.": "تعذّر تنزيل الملف بدون بيانات وصفية.",
+  "Open in Workflow Tab": "فتح في تبويب سير العمل",
+  "Opened in a workflow tab.": "تم الفتح في تبويب سير العمل.",
+  "Could not open this image as a workflow.": "تعذّر فتح هذه الصورة كسير عمل.",
+  "Show Prompt": "إظهار الموجه",
+  "Hide Prompt": "إخفاء الموجه",
+  "Reading prompt...": "جارٍ قراءة الموجه...",
+  "No prompt found in this image.": "لم يتم العثور على موجه في هذه الصورة.",
+  "Could not read the prompt.": "تعذّرت قراءة الموجه.",
+  "Positive": "إيجابي",
+  "Negative": "سلبي",
+  "Prompt": "الموجه",
+  "No run record for this image: branches that were skipped may be listed too.": "لا يوجد سجل تشغيل لهذه الصورة: قد تُدرج أيضًا الفروع التي تم تخطيها.",
+  "No Meta": "بدون ميتا",
+  "Other text in the workflow": "نصوص أخرى في سير العمل"
 }

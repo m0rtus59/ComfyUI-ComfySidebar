@@ -158,5 +158,21 @@
   "Similarity threshold": "آستانه شباهت",
   "images": "تصاویر",
   "similarity": "شباهت",
-  "{count} groups · {scanned} PNGs scanned": "{count} گروه · {scanned} فایل PNG اسکن شد"
+  "{count} groups · {scanned} PNGs scanned": "{count} گروه · {scanned} فایل PNG اسکن شد",
+  "Download Without Metadata": "دانلود بدون متادیتا",
+  "Could not download the file without metadata.": "دانلود فایل بدون متادیتا ممکن نشد.",
+  "Open in Workflow Tab": "باز کردن در تب گردش‌کار",
+  "Opened in a workflow tab.": "در تب گردش‌کار باز شد.",
+  "Could not open this image as a workflow.": "این تصویر را نمی‌توان به‌عنوان گردش‌کار باز کرد.",
+  "Show Prompt": "نمایش پرامپت",
+  "Hide Prompt": "پنهان کردن پرامپت",
+  "Reading prompt...": "در حال خواندن پرامپت...",
+  "No prompt found in this image.": "در این تصویر پرامپتی پیدا نشد.",
+  "Could not read the prompt.": "خواندن پرامپت ممکن نشد.",
+  "Positive": "مثبت",
+  "Negative": "منفی",
+  "Prompt": "پرامپت",
+  "No run record for this image: branches that were skipped may be listed too.": "برای این تصویر سابقه‌ای از اجرا وجود ندارد: ممکن است شاخه‌های ردشده هم نمایش داده شوند.",
+  "No Meta": "بدون متا",
+  "Other text in the workflow": "متن‌های دیگر در گردش‌کار"
 }

@@ -347,7 +347,7 @@ async def locale_file_handler(request):
 
 
 
-def _find_similar_prompts(subfolder, threshold, cancel):
+def _find_similar_prompts(subfolder, threshold, cancel, search=""):
     output_dir = os.path.realpath(folder_paths.get_output_directory())
     target_dir = os.path.realpath(os.path.join(output_dir, subfolder)) if subfolder else output_dir
     if not is_path_safe(output_dir, target_dir):
@@ -364,6 +364,9 @@ def _find_similar_prompts(subfolder, threshold, cancel):
             if filename.startswith(".") or os.path.splitext(filename)[1].lower() != ".png":
                 continue
             path = os.path.join(root, filename)
+            # Same match as the gallery search: filename or prompt text. Only matching images are grouped.
+            if search and search not in filename.lower() and search not in prompt_search.get_prompt_search_text(path):
+                continue
             segments = prompt_search.get_prompt_segments(path)
             if not segments:
                 continue
@@ -399,11 +402,12 @@ async def gallery_similar_prompts_handler(request):
         except (TypeError, ValueError):
             threshold = 0.55
         threshold = min(0.9, max(0.25, threshold))
+        search = request.query.get("search", "").strip().lower()
         cancel = threading.Event()
         loop = asyncio.get_running_loop()
         try:
             status, payload = await loop.run_in_executor(
-                None, _find_similar_prompts, subfolder, threshold, cancel
+                None, _find_similar_prompts, subfolder, threshold, cancel, search
             )
         except asyncio.CancelledError:
             cancel.set()

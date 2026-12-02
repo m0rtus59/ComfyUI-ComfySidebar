@@ -172,9 +172,9 @@
   "{count} groups · {scanned} PNGs scanned": "Групп: {count} · Просканировано PNG: {scanned}",
   "Download Without Metadata": "Скачать без метаданных",
   "Could not download the file without metadata.": "Не удалось скачать файл без метаданных.",
-  "Open in Workflow Tab": "Открыть во вкладке воркфлоу",
-  "Opened in a workflow tab.": "Открыто во вкладке воркфлоу.",
-  "Could not open this image as a workflow.": "Не удалось открыть это изображение как воркфлоу.",
+  "Open in Workflow Tab": "Открыть во вкладке рабочего процесса",
+  "Opened in a workflow tab.": "Открыто во вкладке рабочего процесса.",
+  "Could not open this image as a workflow.": "Не удалось открыть это изображение как рабочий процесс.",
   "Show Prompt": "Показать промпт",
   "Hide Prompt": "Скрыть промпт",
   "Reading prompt...": "Чтение промпта...",
@@ -184,5 +184,6 @@
   "Negative": "Негативный",
   "Prompt": "Промпт",
   "No run record for this image: branches that were skipped may be listed too.": "Для этого изображения нет записи о запуске: могут быть показаны и пропущенные ветки.",
-  "No Metadata": "Без метаданных"
+  "No Meta": "Без мета",
+  "Other text in the workflow": "Другой текст в рабочем процессе"
 }

@@ -260,7 +260,44 @@ def _trace_sections(prompt, filename, allowed):
             "title": str(meta.get("title") or node.get("class_type") or ""),
             "items": items,
         })
-    return sections
+    return sections, depths
+
+
+# Settings-like inputs that are long enough to look like prose but are not prompt text.
+_NOT_PROMPT_KEYS = ("filename_prefix", "filename", "path", "url", "folder", "directory")
+_MAX_LOOSE_TEXTS = 10
+_MAX_LOOSE_CHARS = 4000
+
+
+def _loose_text_section(prompt, depths, used):
+    """Free-text inputs upstream of the output that the sampler trace did not reach.
+
+    Prompt text can reach a sampler through nodes whose inputs have unpredictable names
+    (LLM helpers, wildcard or concat nodes). Rather than hide it, list every sentence-like
+    string found anywhere in the output's upstream graph, labeled by node, after the
+    sampler sections.
+    """
+    found = []
+    seen = set(used)
+    for nid in sorted(depths, key=lambda n: (depths[n], int(n) if str(n).isdigit() else 0, str(n))):
+        node = prompt.get(str(nid)) or {}
+        meta = node.get("_meta") if isinstance(node.get("_meta"), dict) else {}
+        title = str(meta.get("title") or node.get("class_type") or "")
+        for name, value in _node_inputs(prompt, nid).items():
+            if not _is_text_value(value) or str(name).lower() in _NOT_PROMPT_KEYS:
+                continue
+            text = value.strip()
+            if len(text) < 12 or text in seen or not re.search(r"[\s,]", text):
+                continue
+            seen.add(text)
+            found.append({"role": "other", "label": title, "text": text[:_MAX_LOOSE_CHARS]})
+            if len(found) >= _MAX_LOOSE_TEXTS:
+                break
+        if len(found) >= _MAX_LOOSE_TEXTS:
+            break
+    if not found:
+        return None
+    return {"node": None, "title": "", "kind": "other", "items": found}
 
 
 def extract_effective_prompts(prompt, filename=None, executed=None):
@@ -282,12 +319,18 @@ def extract_effective_prompts(prompt, filename=None, executed=None):
         return [], False
 
     allowed = {str(node_id) for node_id in executed} if executed else None
-    sections = _trace_sections(prompt, filename, allowed)
+    sections, depths = _trace_sections(prompt, filename, allowed)
     pruned = allowed is not None
     if not sections and pruned:
         # The run record doesn't match this graph (e.g. ids from a different run): ignore it.
-        sections = _trace_sections(prompt, filename, None)
+        sections, depths = _trace_sections(prompt, filename, None)
         pruned = False
+
+    if sections:
+        used = {item["text"] for section in sections for item in section["items"]}
+        loose = _loose_text_section(prompt, depths, used)
+        if loose:
+            sections.append(loose)
 
     if not sections:
         # No recognisable sampler (audio/video/custom pipelines): same strings prompt search uses.
