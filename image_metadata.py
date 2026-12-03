@@ -1,16 +1,25 @@
-"""Remove embedded metadata (prompt, workflow, EXIF, XMP, comments) from image files.
+"""Remove embedded metadata (prompt, workflow, EXIF, XMP, comments) from media files.
 
 This module has no ComfyUI imports, so it can be used and tested on its own.
 
-Works on the file's container structure (PNG chunks, JPEG segments, WebP RIFF
-chunks) and never re-encodes pixels, so the result is lossless and fast.
+Images (PNG, JPEG, WebP, GIF) are handled on the container structure (chunks,
+segments, blocks) in pure Python. Video and audio are remuxed with ffmpeg using
+stream copy. Nothing is ever re-encoded, so the result is lossless and fast.
 """
+
+import os
+import shutil
+import subprocess
+import tempfile
 
 # Ancillary PNG chunks that can carry generation data, EXIF or timestamps.
 # Everything needed to decode and colour-manage the image (IHDR, PLTE, IDAT,
 # tRNS, gAMA, iCCP, ...) is kept, so the pixels are byte-for-byte untouched.
 _PNG_METADATA_CHUNKS = {b"tEXt", b"zTXt", b"iTXt", b"eXIf", b"tIME"}
-SUPPORTED_EXTENSIONS = (".png", ".jpg", ".jpeg", ".webp")
+IMAGE_EXTENSIONS = (".png", ".jpg", ".jpeg", ".webp", ".gif")
+# Video and audio need ffmpeg (see find_ffmpeg).
+MEDIA_EXTENSIONS = (".mp4", ".webm", ".mov", ".mkv", ".flac", ".mp3", ".ogg", ".wav", ".m4a")
+SUPPORTED_EXTENSIONS = IMAGE_EXTENSIONS + MEDIA_EXTENSIONS
 _PNG_SIGNATURE = b"\x89PNG\r\n\x1a\n"
 
 
@@ -85,6 +94,97 @@ def _strip_webp_metadata(data):
     return b"RIFF" + len(body).to_bytes(4, "little") + body
 
 
+def _skip_sub_blocks(data, pos):
+    while True:
+        if pos >= len(data):
+            raise ValueError("Truncated GIF")
+        size = data[pos]
+        pos += size + 1
+        if size == 0:
+            return pos
+
+
+def _strip_gif_metadata(data):
+    if data[:6] not in (b"GIF87a", b"GIF89a") or len(data) < 13:
+        raise ValueError("Not a GIF file")
+    packed = data[10]
+    pos = 13
+    if packed & 0x80:
+        pos += 3 * (2 ** ((packed & 7) + 1))
+    out = [data[:pos]]
+    while pos < len(data):
+        block = data[pos]
+        start = pos
+        if block == 0x3B:  # trailer
+            out.append(b"\x3b")
+            return b"".join(out)
+        if block == 0x2C:  # image: descriptor, optional colour table, LZW data
+            local_packed = data[pos + 9]
+            pos += 10
+            if local_packed & 0x80:
+                pos += 3 * (2 ** ((local_packed & 7) + 1))
+            pos = _skip_sub_blocks(data, pos + 1)
+            out.append(data[start:pos])
+        elif block == 0x21:  # extension
+            label = data[pos + 1]
+            pos += 2
+            keep = True
+            if label == 0xFF:  # application: keep looping info, drop XMP and anything else
+                size = data[pos]
+                identifier = data[pos + 1:pos + 1 + size]
+                pos = _skip_sub_blocks(data, pos + 1 + size)
+                keep = identifier.startswith((b"NETSCAPE", b"ANIMEXTS"))
+            elif label == 0xFE:  # comment
+                pos = _skip_sub_blocks(data, pos)
+                keep = False
+            else:  # graphic control (timing/transparency) and plain text: part of the picture
+                pos = _skip_sub_blocks(data, pos + 1 + data[pos])
+            if keep:
+                out.append(data[start:pos])
+        else:
+            raise ValueError("Corrupt GIF")
+    raise ValueError("GIF has no trailer")
+
+
+def find_ffmpeg():
+    """Path of an ffmpeg executable (system install or the imageio-ffmpeg bundle), or None."""
+    executable = shutil.which("ffmpeg")
+    if executable:
+        return executable
+    try:
+        import imageio_ffmpeg
+        return imageio_ffmpeg.get_ffmpeg_exe()
+    except Exception:
+        return None
+
+
+def strip_media_metadata(path, extension, ffmpeg_executable, timeout=300):
+    """Remux a video/audio file without global, stream or chapter metadata; returns the new bytes."""
+    extension = extension.lower()
+    if extension not in MEDIA_EXTENSIONS:
+        raise ValueError("Unsupported media format")
+    with tempfile.TemporaryDirectory() as folder:
+        target = os.path.join(folder, "clean" + extension)
+        command = [
+            ffmpeg_executable, "-nostdin", "-v", "error", "-i", path,
+            "-map", "0:v?", "-map", "0:a?", "-map", "0:s?",
+            "-map_metadata", "-1", "-map_metadata:s:v", "-1", "-map_metadata:s:a", "-1",
+            "-map_chapters", "-1", "-c", "copy",
+            # no "Lavf" encoder tag either
+            "-fflags", "+bitexact", "-flags:v", "+bitexact", "-flags:a", "+bitexact",
+            "-y", target,
+        ]
+        try:
+            result = subprocess.run(command, capture_output=True, timeout=timeout)
+        except subprocess.TimeoutExpired:
+            raise ValueError("ffmpeg timed out")
+        if result.returncode != 0 or not os.path.isfile(target):
+            detail = result.stderr.decode("utf-8", "replace").strip().splitlines()[-1:] or ["ffmpeg failed"]
+            raise ValueError(detail[0])
+        with open(target, "rb") as f:
+            return f.read()
+
+
 def strip_image_metadata(data, extension):
     """Return `data` with embedded metadata removed, without re-encoding pixels."""
     extension = extension.lower()
@@ -94,4 +194,6 @@ def strip_image_metadata(data, extension):
         return _strip_jpeg_metadata(data)
     if extension == ".webp":
         return _strip_webp_metadata(data)
+    if extension == ".gif":
+        return _strip_gif_metadata(data)
     raise ValueError("Unsupported image format")

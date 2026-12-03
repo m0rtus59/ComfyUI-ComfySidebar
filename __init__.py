@@ -507,9 +507,15 @@ def _resolve_asset_file(data):
     return path if path and os.path.isfile(path) else None
 
 
+@PromptServer.instance.routes.get("/comfy-sidebar/capabilities")
+async def capabilities_handler(request):
+    """What this install can do: stripping video/audio metadata needs ffmpeg."""
+    return web.json_response({"ffmpeg": await asyncio.to_thread(image_metadata.find_ffmpeg) is not None})
+
+
 @PromptServer.instance.routes.post("/comfy-sidebar/download-clean")
 async def download_clean_handler(request):
-    """Send an image with all embedded metadata (prompt, workflow, EXIF, ...) removed."""
+    """Send a media file with all embedded metadata (prompt, workflow, EXIF, tags, ...) removed."""
     try:
         data, error = await _read_json_body(request)
         if error:
@@ -521,8 +527,16 @@ async def download_clean_handler(request):
         if extension.lower() not in _CLEAN_DOWNLOAD_EXTENSIONS:
             return web.json_response({"error": "Unsupported file type"}, status=415)
 
-        def work():
-            return image_metadata.strip_image_metadata(_read_file_bytes(path), extension)
+        if extension.lower() in image_metadata.MEDIA_EXTENSIONS:
+            ffmpeg = image_metadata.find_ffmpeg()
+            if not ffmpeg:
+                return web.json_response({"error": "ffmpeg not found"}, status=501)
+
+            def work():
+                return image_metadata.strip_media_metadata(path, extension, ffmpeg)
+        else:
+            def work():
+                return image_metadata.strip_image_metadata(_read_file_bytes(path), extension)
 
         try:
             cleaned = await asyncio.to_thread(work)

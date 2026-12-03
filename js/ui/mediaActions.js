@@ -57,13 +57,22 @@ export async function openFileOrFolder(img) {
     a.remove();
 }
 
-const CLEAN_DOWNLOAD_EXTENSIONS = /\.(png|jpe?g|webp)$/i;
+const CLEAN_IMAGE_EXTENSIONS = /\.(png|jpe?g|webp|gif)$/i;
+// Video and audio are remuxed with ffmpeg on the server, so they depend on it being installed.
+const CLEAN_MEDIA_EXTENSIONS = /\.(mp4|webm|mov|mkv|flac|mp3|ogg|wav|m4a)$/i;
+
+let ffmpegAvailable = null; // unknown until the server answers; assumed available meanwhile
+fetch("/comfy-sidebar/capabilities")
+    .then(res => (res.ok ? res.json() : null))
+    .then(data => { if (data) ffmpegAvailable = !!data.ffmpeg; })
+    .catch(() => {});
 
 /** True for real files on disk in a format whose metadata the server can strip. */
 export function canDownloadClean(asset) {
     if (!asset || !asset.filename) return false;
     if (typeof asset.url === "string" && asset.url.startsWith("blob:")) return false;
-    return CLEAN_DOWNLOAD_EXTENSIONS.test(asset.filename);
+    if (CLEAN_IMAGE_EXTENSIONS.test(asset.filename)) return true;
+    return CLEAN_MEDIA_EXTENSIONS.test(asset.filename) && ffmpegAvailable !== false;
 }
 
 /** Downloads the file with its embedded metadata (prompt, workflow, EXIF...) removed. */
@@ -133,11 +142,11 @@ export function syncCleanDownloadButton(btn, asset) {
     else btn.style.setProperty("display", "none", "important");
 }
 
-/** Image formats ComfyUI can read an embedded workflow from. */
+/** Files ComfyUI can read an embedded workflow from (images, video and audio it saved). */
 export function canOpenAsWorkflow(asset) {
     if (!asset || !asset.filename) return false;
     if (typeof asset.url === "string" && asset.url.startsWith("blob:")) return false;
-    return /\.(png|webp)$/i.test(asset.filename);
+    return /\.(png|webp|mp4|webm|mov|flac|mp3|ogg)$/i.test(asset.filename);
 }
 
 /**
