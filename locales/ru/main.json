@@ -180,10 +180,7 @@
   "Reading prompt...": "Чтение промпта...",
   "No prompt found in this image.": "В этом изображении промпт не найден.",
   "Could not read the prompt.": "Не удалось прочитать промпт.",
-  "Positive": "Позитивный",
-  "Negative": "Негативный",
   "Prompt": "Промпт",
   "No run record for this image: branches that were skipped may be listed too.": "Для этого изображения нет записи о запуске: могут быть показаны и пропущенные ветки.",
-  "No Meta": "Без мета",
-  "Other text in the workflow": "Другой текст в рабочем процессе"
+  "No Meta": "Без мета"
 }

@@ -169,10 +169,7 @@
   "Reading prompt...": "جارٍ قراءة الموجه...",
   "No prompt found in this image.": "لم يتم العثور على موجه في هذه الصورة.",
   "Could not read the prompt.": "تعذّرت قراءة الموجه.",
-  "Positive": "إيجابي",
-  "Negative": "سلبي",
   "Prompt": "الموجه",
   "No run record for this image: branches that were skipped may be listed too.": "لا يوجد سجل تشغيل لهذه الصورة: قد تُدرج أيضًا الفروع التي تم تخطيها.",
-  "No Meta": "بدون ميتا",
-  "Other text in the workflow": "نصوص أخرى في سير العمل"
+  "No Meta": "بدون ميتا"
 }

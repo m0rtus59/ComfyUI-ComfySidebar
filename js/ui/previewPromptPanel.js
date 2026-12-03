@@ -8,14 +8,13 @@ export function canShowPrompt(asset) {
     return /\.png$/i.test(asset.filename);
 }
 
-const ROLE_STYLES = {
-    positive: { label: "Positive", color: "#86efac" },
-    negative: { label: "Negative", color: "#fca5a5" },
-    other: { label: "Prompt", color: "#9ca3af" }
-};
+const ACCENT = "var(--primary, var(--p-primary-color, #fb923c))";
+const FADE_HEIGHT = "140px";
 
 /**
- * Text panel that fades in from the bottom of the fullscreen preview, on a dark gradient.
+ * Text panel that fades in from the bottom of the fullscreen preview, on a dark gradient with a
+ * gradient blur like the plugin's other frosted panels. It lists every text-carrying node
+ * upstream of the image, in workflow order, each under its own node name.
  * The caller owns placement (append `element` to the preview container) and the toggle button.
  *
  * `getExecutedNodes(asset)` may return the ids of the nodes that really ran for the image,
@@ -35,6 +34,15 @@ export function createPromptPanel({ onVisibilityChange = () => {}, getExecutedNo
         pointerEvents: "none", zIndex: "32"
     });
 
+    // Gradient blur: the blur is strongest at the bottom and fades out with the dark gradient.
+    const blurLayer = document.createElement("div");
+    const fadeMask = `linear-gradient(to top, #000 calc(100% - ${FADE_HEIGHT}), transparent 100%)`;
+    Object.assign(blurLayer.style, {
+        position: "absolute", inset: "0", pointerEvents: "none",
+        backdropFilter: "blur(8px)", WebkitBackdropFilter: "blur(8px)",
+        maskImage: fadeMask, WebkitMaskImage: fadeMask
+    });
+
     const body = document.createElement("div");
     Object.assign(body.style, {
         position: "relative", overflowY: "auto", minHeight: "0",
@@ -46,7 +54,7 @@ export function createPromptPanel({ onVisibilityChange = () => {}, getExecutedNo
     for (const type of ["click", "pointerdown", "mousedown", "dblclick"]) {
         body.addEventListener(type, (e) => e.stopPropagation());
     }
-    element.appendChild(body);
+    element.append(blurLayer, body);
 
     let open = false;
     let loadToken = 0;
@@ -57,7 +65,7 @@ export function createPromptPanel({ onVisibilityChange = () => {}, getExecutedNo
         btn.className = "pi pi-copy";
         btn.title = t("Copy");
         Object.assign(btn.style, {
-            cursor: "pointer", fontSize: "12px", padding: "2px 4px", borderRadius: "4px",
+            cursor: "pointer", fontSize: "12px", padding: "3px 4px", borderRadius: "4px",
             color: "#9ca3af", transition: "color 0.15s ease"
         });
         btn.onmouseenter = () => { if (btn.className === "pi pi-copy") btn.style.color = "#ffffff"; };
@@ -90,58 +98,57 @@ export function createPromptPanel({ onVisibilityChange = () => {}, getExecutedNo
         body.appendChild(note);
     };
 
-    const smallCaps = (text, color) => {
-        const label = document.createElement("span");
-        label.textContent = text;
-        Object.assign(label.style, {
-            fontSize: "10px", fontWeight: "bold", letterSpacing: "0.8px",
-            textTransform: "uppercase", color
+    // The node's own name, as a tinted pill so it stands apart from the prompt text under it.
+    const makeNameTag = (title) => {
+        const tag = document.createElement("span");
+        tag.textContent = title || t("Prompt");
+        Object.assign(tag.style, {
+            display: "inline-block", maxWidth: "100%", padding: "1px 9px", borderRadius: "6px",
+            fontSize: "12px", fontWeight: "600", lineHeight: "1.5", letterSpacing: "0.2px",
+            color: `color-mix(in srgb, ${ACCENT} 80%, #ffffff)`,
+            background: `color-mix(in srgb, ${ACCENT} 20%, transparent)`,
+            border: `1px solid color-mix(in srgb, ${ACCENT} 45%, transparent)`,
+            overflowWrap: "anywhere"
         });
-        return label;
+        return tag;
     };
 
-    const setSections = (sections, pruned) => {
+    const setNodes = (nodes, pruned, samplers) => {
         body.replaceChildren();
-        const samplerSections = sections.filter(section => section.kind !== "other").length;
-        const multiple = samplerSections > 1;
-        let first = true;
-        for (const section of sections) {
-            const isOther = section.kind === "other";
-            // Sampler sections are titled only when there are several; the "other text" list always is.
-            if (isOther || multiple) {
-                const headingText = isOther
-                    ? t("Other text in the workflow")
-                    : (section.title || (section.node ? `#${section.node}` : ""));
-                const heading = smallCaps(headingText, "#cbd5e1");
-                Object.assign(heading.style, {
-                    display: "block", marginTop: first ? "0" : "14px", paddingBottom: "4px",
-                    borderBottom: "1px solid rgba(255, 255, 255, 0.22)"
+        nodes.forEach((node, index) => {
+            const block = document.createElement("div");
+            if (index > 0) {
+                // A clear line where one node's text ends and the next one's begins.
+                Object.assign(block.style, {
+                    marginTop: "12px", paddingTop: "12px", borderTop: "1px solid rgba(255, 255, 255, 0.22)"
                 });
-                body.appendChild(heading);
             }
-            for (const item of section.items || []) {
-                const style = ROLE_STYLES[item.role] || ROLE_STYLES.other;
-                const block = document.createElement("div");
-                block.style.marginTop = first && !(isOther || multiple) ? "0" : "8px";
-                first = false;
 
-                const head = document.createElement("div");
-                Object.assign(head.style, {
-                    display: "flex", alignItems: "center", justifyContent: "space-between", gap: "8px"
-                });
-                // Free-text items are labeled with the node they came from.
-                const labelText = isOther ? (item.label || t(style.label)) : t(style.label);
-                head.append(smallCaps(labelText, style.color), makeCopyButton(item.text));
+            const texts = node.texts || [];
+            const head = document.createElement("div");
+            Object.assign(head.style, { display: "flex", alignItems: "center", gap: "6px", marginBottom: "5px" });
+            // Copy first, like a bullet point, so it is obvious which text it belongs to.
+            head.append(makeCopyButton(texts.map(entry => entry.text).join("\n\n")), makeNameTag(node.title));
+            block.appendChild(head);
 
+            texts.forEach((entry, entryIndex) => {
+                // A node with several text inputs names each one; a single text needs no label.
+                if (texts.length > 1 && entry.name) {
+                    const inputName = document.createElement("div");
+                    inputName.textContent = entry.name;
+                    Object.assign(inputName.style, {
+                        fontSize: "11px", opacity: "0.55", marginTop: entryIndex ? "8px" : "0"
+                    });
+                    block.appendChild(inputName);
+                }
                 const text = document.createElement("div");
-                text.textContent = item.text;
+                text.textContent = entry.text;
                 Object.assign(text.style, { whiteSpace: "pre-wrap", wordBreak: "break-word" });
-
-                block.append(head, text);
-                body.appendChild(block);
-            }
-        }
-        if (multiple && !pruned) {
+                block.appendChild(text);
+            });
+            body.appendChild(block);
+        });
+        if (samplers > 1 && !pruned) {
             const note = document.createElement("div");
             note.textContent = t("No run record for this image: branches that were skipped may be listed too.");
             Object.assign(note.style, { marginTop: "12px", fontSize: "11px", opacity: "0.55", fontStyle: "italic" });
@@ -159,10 +166,10 @@ export function createPromptPanel({ onVisibilityChange = () => {}, getExecutedNo
         try { executed = getExecutedNodes(asset); } catch (err) { executed = null; }
         const result = await fetchImagePrompt(asset, executed);
         if (token !== loadToken || !open) return;
-        const hasText = result.sections.some(section => (section.items || []).length);
+        const hasText = result.nodes.some(node => (node.texts || []).length);
         if (result.error) setMessage(t("Could not read the prompt."));
         else if (!hasText) setMessage(t("No prompt found in this image."));
-        else setSections(result.sections, result.pruned);
+        else setNodes(result.nodes, result.pruned, result.samplers);
     }
 
     const setOpen = (value) => {

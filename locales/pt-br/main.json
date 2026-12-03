@@ -169,10 +169,7 @@
   "Reading prompt...": "Lendo prompt...",
   "No prompt found in this image.": "Nenhum prompt encontrado nesta imagem.",
   "Could not read the prompt.": "Não foi possível ler o prompt.",
-  "Positive": "Positivo",
-  "Negative": "Negativo",
   "Prompt": "Prompt",
   "No run record for this image: branches that were skipped may be listed too.": "Sem registro de execução desta imagem: ramos ignorados também podem ser listados.",
-  "No Meta": "Sem meta",
-  "Other text in the workflow": "Outros textos do fluxo de trabalho"
+  "No Meta": "Sem meta"
 }

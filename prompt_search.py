@@ -184,12 +184,12 @@ def _ancestor_depths(prompt, starts, allowed):
 
 
 def _trace_texts(prompt, value, allowed, role):
-    """Text strings that feed one conditioning input, following links upstream.
+    """[(node_id, input_name, text)] that feed one conditioning input, following links upstream.
 
     `role` ("positive" / "negative") keeps the two apart through pass-through conditioning
     nodes such as ControlNet apply, which take both and hand both on.
     """
-    texts = []
+    found = []
     seen = set()
     opposite = "negative" if role == "positive" else "positive"
 
@@ -208,23 +208,19 @@ def _trace_texts(prompt, value, allowed, role):
             if not _is_trace_key(name):
                 continue
             if _is_text_value(item):
-                texts.append(item)
+                found.append((key, str(name), item))
             elif _is_link(item):
                 visit(item[0], level + 1)
 
-    if _is_text_value(value):
-        texts.append(value)
-    elif _is_link(value):
+    if _is_link(value):
         visit(value[0], 0)
-    return texts
+    return found
 
 
-def _trace_sections(prompt, filename, allowed):
-    outputs = _find_output_nodes(prompt, filename)
-    depths = _ancestor_depths(prompt, outputs, allowed)
-
-    # Guidance consumers: nodes with a `positive` input (KSampler and friends, but also
-    # conditioning modifiers such as ControlNet apply, which are folded into their sampler).
+def _find_heads(prompt, depths):
+    """Samplers (guidance consumers) in the upstream graph, nearest to the output first."""
+    # Nodes with a `positive` input: KSampler and friends, but also conditioning modifiers such as
+    # ControlNet apply, which are folded into the sampler that consumes them.
     consumers = {nid for nid in depths if "positive" in _node_inputs(prompt, nid)}
     absorbed = set()
     for nid in consumers:
@@ -233,117 +229,144 @@ def _trace_sections(prompt, filename, allowed):
                 source = str(value[0])
                 if source in consumers and source != nid:
                     absorbed.add(source)
-    heads = sorted(
+    return sorted(
         consumers - absorbed,
         key=lambda nid: (depths[nid], int(nid) if str(nid).isdigit() else 0, str(nid)),
     )
 
-    sections = []
-    for nid in heads:
-        inputs = _node_inputs(prompt, nid)
-        items = []
-        seen_texts = set()
-        for role in ("positive", "negative"):
-            if role not in inputs:
-                continue
-            for text in _trace_texts(prompt, inputs[role], allowed, role):
-                text = text.strip()
-                if (role, text) not in seen_texts:
-                    seen_texts.add((role, text))
-                    items.append({"role": role, "text": text})
-        if not items:
-            continue
-        node = prompt.get(str(nid)) or {}
-        meta = node.get("_meta") if isinstance(node.get("_meta"), dict) else {}
-        sections.append({
-            "node": str(nid),
-            "title": str(meta.get("title") or node.get("class_type") or ""),
-            "items": items,
-        })
-    return sections, depths
-
 
 # Settings-like inputs that are long enough to look like prose but are not prompt text.
 _NOT_PROMPT_KEYS = ("filename_prefix", "filename", "path", "url", "folder", "directory")
-_MAX_LOOSE_TEXTS = 10
+_MAX_LOOSE_TEXTS = 12
 _MAX_LOOSE_CHARS = 4000
 
 
-def _loose_text_section(prompt, depths, used):
-    """Free-text inputs upstream of the output that the sampler trace did not reach.
+def _is_loose_text(name, value):
+    """A sentence-like string that is not a setting (a prompt, instruction or template)."""
+    if not _is_text_value(value) or str(name).lower() in _NOT_PROMPT_KEYS:
+        return False
+    text = value.strip()
+    return len(text) >= 12 and bool(re.search(r"[\s,]", text))
 
-    Prompt text can reach a sampler through nodes whose inputs have unpredictable names
-    (LLM helpers, wildcard or concat nodes). Rather than hide it, list every sentence-like
-    string found anywhere in the output's upstream graph, labeled by node, after the
-    sampler sections.
+
+def _workflow_levels(prompt, node_ids):
+    """{node_id: 0 for sources, else 1 + the deepest upstream node}: reading order of the pipeline."""
+    levels = {}
+
+    def level_of(node_id, trail):
+        if node_id in levels:
+            return levels[node_id]
+        if node_id in trail:  # a cycle cannot occur in a valid prompt; never loop on a broken one
+            return 0
+        trail.add(node_id)
+        deepest = -1
+        for value in _node_inputs(prompt, node_id).values():
+            if _is_link(value) and str(value[0]) in node_ids:
+                deepest = max(deepest, level_of(str(value[0]), trail))
+        trail.discard(node_id)
+        levels[node_id] = deepest + 1
+        return levels[node_id]
+
+    for node_id in node_ids:
+        level_of(node_id, set())
+    return levels
+
+
+def _collect_prompt_nodes(prompt, filename, allowed):
+    """Text-carrying nodes upstream of the output, in workflow order, and the sampler count.
+
+    Texts come from two places: the sampler's positive/negative inputs followed upstream
+    (exact), and any other sentence-like string in the upstream graph, whatever its input is
+    called (LLM helpers, wildcard or concat nodes with unusual names), so prompt text can't hide.
     """
-    found = []
-    seen = set(used)
-    for nid in sorted(depths, key=lambda n: (depths[n], int(n) if str(n).isdigit() else 0, str(n))):
-        node = prompt.get(str(nid)) or {}
-        meta = node.get("_meta") if isinstance(node.get("_meta"), dict) else {}
-        title = str(meta.get("title") or node.get("class_type") or "")
-        for name, value in _node_inputs(prompt, nid).items():
-            if not _is_text_value(value) or str(name).lower() in _NOT_PROMPT_KEYS:
-                continue
-            text = value.strip()
-            if len(text) < 12 or text in seen or not re.search(r"[\s,]", text):
-                continue
-            seen.add(text)
-            found.append({"role": "other", "label": title, "text": text[:_MAX_LOOSE_CHARS]})
-            if len(found) >= _MAX_LOOSE_TEXTS:
+    outputs = _find_output_nodes(prompt, filename)
+    depths = _ancestor_depths(prompt, outputs, allowed)
+    heads = _find_heads(prompt, depths)
+
+    collected = {}  # node_id -> {input_name: text}
+    used = set()
+
+    def add(node_id, name, text):
+        node_texts = collected.setdefault(str(node_id), {})
+        if name in node_texts:
+            return
+        node_texts[name] = text.strip()
+        used.add(text.strip())
+
+    samplers = 0
+    for head in heads:
+        inputs = _node_inputs(prompt, head)
+        before = len(used)
+        for role in ("positive", "negative"):
+            if _is_text_value(inputs.get(role)):
+                add(head, role, inputs[role])
+            for node_id, name, text in _trace_texts(prompt, inputs.get(role), allowed, role):
+                add(node_id, name, text)
+        if len(used) > before:
+            samplers += 1
+
+    loose = 0
+    for node_id in sorted(depths, key=lambda n: (depths[n], int(n) if str(n).isdigit() else 0, str(n))):
+        for name, value in _node_inputs(prompt, node_id).items():
+            if loose >= _MAX_LOOSE_TEXTS:
                 break
-        if len(found) >= _MAX_LOOSE_TEXTS:
-            break
-    if not found:
-        return None
-    return {"node": None, "title": "", "kind": "other", "items": found}
+            if _is_loose_text(name, value) and value.strip() not in used:
+                add(node_id, str(name), value[:_MAX_LOOSE_CHARS])
+                loose += 1
+
+    levels = _workflow_levels(prompt, set(depths))
+    nodes = []
+    for node_id in sorted(collected, key=lambda n: (levels.get(n, 0), int(n) if n.isdigit() else 0, n)):
+        node = prompt.get(node_id) or {}
+        meta = node.get("_meta") if isinstance(node.get("_meta"), dict) else {}
+        nodes.append({
+            "node": node_id,
+            "title": str(meta.get("title") or node.get("class_type") or ""),
+            "texts": [{"name": name, "text": text} for name, text in collected[node_id].items()],
+        })
+    return nodes, samplers
 
 
 def extract_effective_prompts(prompt, filename=None, executed=None):
-    """Prompt text that actually led to `filename`, grouped per sampler.
+    """Prompt text that led to `filename`: one entry per text-carrying node, first inputs first.
 
     Unlike extract_prompt_texts (built for search: every text-encoder string in the graph),
-    this starts at the output node that saved the image and follows the sampler's
-    positive/negative inputs upstream, so unrelated or skipped branches are left out.
+    this starts at the output node that saved the image and looks only upstream of it, so
+    unrelated branches are left out. Nodes are ordered like the pipeline reads, sources first
+    (the typed prompt before the LLM that rewrites it before the encoder), because the first
+    inputs are the ones that define the result.
 
     `executed` is an optional list of node ids that really ran (or were served from cache)
     for this image. A workflow can contain branches that were never executed, such as a
     skipped refine pass; with the run record those are excluded exactly. Without it every
-    sampler path in the graph is returned, nearest to the output first.
+    sampler path in the graph is included.
 
-    Returns (sections, pruned): sections is a list of
-    {"node", "title", "items": [{"role": "positive" | "negative" | "other", "text"}]}.
+    Returns (nodes, pruned, samplers): nodes is a list of
+    {"node", "title", "texts": [{"name": input name, "text"}]}.
     """
     if not isinstance(prompt, dict):
-        return [], False
+        return [], False, 0
 
     allowed = {str(node_id) for node_id in executed} if executed else None
-    sections, depths = _trace_sections(prompt, filename, allowed)
+    nodes, samplers = _collect_prompt_nodes(prompt, filename, allowed)
     pruned = allowed is not None
-    if not sections and pruned:
+    if not nodes and pruned:
         # The run record doesn't match this graph (e.g. ids from a different run): ignore it.
-        sections, depths = _trace_sections(prompt, filename, None)
+        nodes, samplers = _collect_prompt_nodes(prompt, filename, None)
         pruned = False
 
-    if sections:
-        used = {item["text"] for section in sections for item in section["items"]}
-        loose = _loose_text_section(prompt, depths, used)
-        if loose:
-            sections.append(loose)
-
-    if not sections:
-        # No recognisable sampler (audio/video/custom pipelines): same strings prompt search uses.
+    if not nodes:
+        # Nothing recognisable upstream of an output: the strings prompt search uses.
         seen = set()
-        items = []
+        texts = []
         for text in extract_prompt_texts(prompt):
             text = text.strip()
             if text and text not in seen:
                 seen.add(text)
-                items.append({"role": "other", "text": text})
-        if items:
-            sections = [{"node": None, "title": "", "items": items}]
-    return sections, pruned
+                texts.append({"name": "", "text": text})
+        if texts:
+            nodes = [{"node": None, "title": "", "texts": texts}]
+    return nodes, pruned, samplers
 
 
 def get_prompt_segments_from_graph(prompt):

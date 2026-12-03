@@ -540,7 +540,7 @@ async def download_clean_handler(request):
 
 
 def _read_image_prompts(path, executed):
-    """(sections, pruned) for a PNG, or None when it has no `prompt` chunk."""
+    """(nodes, pruned, samplers) for a PNG, or None when it has no `prompt` chunk."""
     with open(path, "rb") as f:
         prompt = prompt_search.read_png_prompt(f)
     if prompt is None:
@@ -563,7 +563,7 @@ async def image_prompt_handler(request):
         if not path:
             return web.json_response({"error": "File not found"}, status=404)
         if not path.lower().endswith(".png"):
-            return web.json_response({"sections": [], "found": False, "pruned": False})
+            return web.json_response({"nodes": [], "found": False, "pruned": False, "samplers": 0})
 
         executed = data.get("executed")
         if not isinstance(executed, list):
@@ -576,9 +576,9 @@ async def image_prompt_handler(request):
         except Exception:
             result = None  # corrupt / non-ComfyUI PNG: same "no prompt" outcome as search
         if result is None:
-            return web.json_response({"sections": [], "found": False, "pruned": False})
-        sections, pruned = result
-        return web.json_response({"sections": sections, "found": True, "pruned": pruned})
+            return web.json_response({"nodes": [], "found": False, "pruned": False, "samplers": 0})
+        nodes, pruned, samplers = result
+        return web.json_response({"nodes": nodes, "found": True, "pruned": pruned, "samplers": samplers})
     except Exception as e:
         return web.json_response({"error": str(e)}, status=400)
 

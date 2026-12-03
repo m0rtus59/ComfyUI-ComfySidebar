@@ -169,10 +169,7 @@
   "Reading prompt...": "Lettura del prompt...",
   "No prompt found in this image.": "Nessun prompt trovato in questa immagine.",
   "Could not read the prompt.": "Impossibile leggere il prompt.",
-  "Positive": "Positivo",
-  "Negative": "Negativo",
   "Prompt": "Prompt",
   "No run record for this image: branches that were skipped may be listed too.": "Nessuna registrazione dell’esecuzione per questa immagine: potrebbero essere elencati anche i rami saltati.",
-  "No Meta": "Senza meta",
-  "Other text in the workflow": "Altri testi del workflow"
+  "No Meta": "Senza meta"
 }

@@ -169,10 +169,7 @@
   "Reading prompt...": "קורא פרומפט...",
   "No prompt found in this image.": "לא נמצא פרומפט בתמונה זו.",
   "Could not read the prompt.": "לא ניתן לקרוא את הפרומפט.",
-  "Positive": "חיובי",
-  "Negative": "שלילי",
   "Prompt": "פרומפט",
   "No run record for this image: branches that were skipped may be listed too.": "אין רישום הרצה לתמונה זו: ייתכן שיוצגו גם ענפים שדולגו.",
-  "No Meta": "ללא מטא",
-  "Other text in the workflow": "טקסט נוסף בתהליך העבודה"
+  "No Meta": "ללא מטא"
 }

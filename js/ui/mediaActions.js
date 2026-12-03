@@ -163,12 +163,13 @@ export async function openAssetAsWorkflow(asset) {
 }
 
 /**
- * The prompt text that fed the sampler(s) which produced a PNG, grouped per sampler.
- * `executedNodes` (ids that actually ran for this image, when known) lets the server leave
- * out workflow branches that were skipped.
+ * The text-carrying nodes upstream of a PNG's image, in workflow order (first inputs first):
+ * [{ node, title, texts: [{ name, text }] }]. `executedNodes` (ids that actually ran for this
+ * image, when known) lets the server leave out workflow branches that were skipped.
  */
 export async function fetchImagePrompt(asset, executedNodes = null) {
-    if (!asset || !asset.filename) return { sections: [], found: false, pruned: false };
+    const empty = { nodes: [], found: false, pruned: false, samplers: 0 };
+    if (!asset || !asset.filename) return empty;
     try {
         const body = {
             filename: asset.filename,
@@ -181,16 +182,17 @@ export async function fetchImagePrompt(asset, executedNodes = null) {
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify(body)
         });
-        if (!res.ok) return { sections: [], found: false, pruned: false, error: true };
+        if (!res.ok) return { ...empty, error: true };
         const data = await res.json();
         return {
-            sections: Array.isArray(data.sections) ? data.sections : [],
+            nodes: Array.isArray(data.nodes) ? data.nodes : [],
             found: !!data.found,
-            pruned: !!data.pruned
+            pruned: !!data.pruned,
+            samplers: Number(data.samplers) || 0
         };
     } catch (err) {
         console.error("Comfy Sidebar: Failed to read image prompt", err);
-        return { sections: [], found: false, pruned: false, error: true };
+        return { ...empty, error: true };
     }
 }
 

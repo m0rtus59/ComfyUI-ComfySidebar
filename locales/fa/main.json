@@ -169,10 +169,7 @@
   "Reading prompt...": "در حال خواندن پرامپت...",
   "No prompt found in this image.": "در این تصویر پرامپتی پیدا نشد.",
   "Could not read the prompt.": "خواندن پرامپت ممکن نشد.",
-  "Positive": "مثبت",
-  "Negative": "منفی",
   "Prompt": "پرامپت",
   "No run record for this image: branches that were skipped may be listed too.": "برای این تصویر سابقه‌ای از اجرا وجود ندارد: ممکن است شاخه‌های ردشده هم نمایش داده شوند.",
-  "No Meta": "بدون متا",
-  "Other text in the workflow": "متن‌های دیگر در گردش‌کار"
+  "No Meta": "بدون متا"
 }

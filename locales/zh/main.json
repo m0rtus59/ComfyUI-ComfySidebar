@@ -169,10 +169,7 @@
   "Reading prompt...": "正在读取提示词...",
   "No prompt found in this image.": "此图像中未找到提示词。",
   "Could not read the prompt.": "无法读取提示词。",
-  "Positive": "正向",
-  "Negative": "反向",
   "Prompt": "提示词",
   "No run record for this image: branches that were skipped may be listed too.": "此图像没有运行记录：被跳过的分支也可能被列出。",
-  "No Meta": "无元数据",
-  "Other text in the workflow": "工作流中的其他文本"
+  "No Meta": "无元数据"
 }

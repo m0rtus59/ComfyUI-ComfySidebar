@@ -169,10 +169,7 @@
   "Reading prompt...": "プロンプトを読み込み中...",
   "No prompt found in this image.": "この画像にプロンプトが見つかりません。",
   "Could not read the prompt.": "プロンプトを読み取れませんでした。",
-  "Positive": "ポジティブ",
-  "Negative": "ネガティブ",
   "Prompt": "プロンプト",
   "No run record for this image: branches that were skipped may be listed too.": "この画像の実行記録がありません。スキップされたブランチも表示される場合があります。",
-  "No Meta": "メタなし",
-  "Other text in the workflow": "ワークフロー内のその他のテキスト"
+  "No Meta": "メタなし"
 }

@@ -169,10 +169,7 @@
   "Reading prompt...": "Prompt okunuyor...",
   "No prompt found in this image.": "Bu görselde prompt bulunamadı.",
   "Could not read the prompt.": "Prompt okunamadı.",
-  "Positive": "Pozitif",
-  "Negative": "Negatif",
   "Prompt": "Prompt",
   "No run record for this image: branches that were skipped may be listed too.": "Bu görsel için çalıştırma kaydı yok: atlanan dallar da listelenmiş olabilir.",
-  "No Meta": "Metasız",
-  "Other text in the workflow": "İş akışındaki diğer metinler"
+  "No Meta": "Metasız"
 }
