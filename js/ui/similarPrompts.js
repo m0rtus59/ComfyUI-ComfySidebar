@@ -170,6 +170,22 @@ export async function openSimilarPromptsDialog(currentSubfolder = "") {
         status.textContent = t("Scanning prompts...");
         results.replaceChildren();
         groupViews = [];
+        // A scan of a big output folder takes a while: show that something is happening, so an
+        // empty list never looks like a hang or a "nothing found" result.
+        const loading = document.createElement("div");
+        Object.assign(loading.style, {
+            display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center",
+            gap: "12px", padding: "56px 0", fontSize: "12px", opacity: "0.85"
+        });
+        const spinner = document.createElement("span");
+        spinner.className = "pi pi-spin pi-spinner";
+        Object.assign(spinner.style, {
+            fontSize: "28px", color: "var(--primary, var(--p-primary-color, #38bdf8))"
+        });
+        const loadingText = document.createElement("span");
+        loadingText.textContent = t("Scanning prompts...");
+        loading.append(spinner, loadingText);
+        results.appendChild(loading);
         thresholdValue.textContent = threshold.value + "%";
         try {
             const params = new URLSearchParams({
@@ -183,6 +199,7 @@ export async function openSimilarPromptsDialog(currentSubfolder = "") {
             if (!response.ok) throw new Error("HTTP " + response.status);
             const data = await response.json();
             if (id !== requestId || overlay.destroyed) return;
+            loading.remove();
             status.textContent = t("{count} groups · {scanned} PNGs scanned", {
                 count: data.groups?.length || 0, scanned: data.scanned || 0
             });
@@ -328,6 +345,7 @@ export async function openSimilarPromptsDialog(currentSubfolder = "") {
             });
         } catch (error) {
             if (error?.name === "AbortError" || id !== requestId) return;
+            loading.remove();
             status.textContent = t("Could not scan prompts");
             const message = document.createElement("div");
             message.textContent = error?.message || String(error);

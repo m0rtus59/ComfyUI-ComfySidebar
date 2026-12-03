@@ -272,7 +272,7 @@ def _workflow_levels(prompt, node_ids):
     return levels
 
 
-def _collect_prompt_nodes(prompt, filename, allowed):
+def _collect_prompt_nodes(prompt, filename, allowed, max_loose=_MAX_LOOSE_TEXTS):
     """Text-carrying nodes upstream of the output, in workflow order, and the sampler count.
 
     Texts come from two places: the sampler's positive/negative inputs followed upstream
@@ -308,7 +308,7 @@ def _collect_prompt_nodes(prompt, filename, allowed):
     loose = 0
     for node_id in sorted(depths, key=lambda n: (depths[n], int(n) if str(n).isdigit() else 0, str(n))):
         for name, value in _node_inputs(prompt, node_id).items():
-            if loose >= _MAX_LOOSE_TEXTS:
+            if loose >= max_loose:
                 break
             if _is_loose_text(name, value) and value.strip() not in used:
                 add(node_id, str(name), value[:_MAX_LOOSE_CHARS])
@@ -369,6 +369,25 @@ def extract_effective_prompts(prompt, filename=None, executed=None):
     return nodes, pruned, samplers
 
 
+def extract_search_texts(prompt):
+    """Every prompt string worth searching: a superset of what the prompt view shows.
+
+    Text-encoder strings (extract_prompt_texts) plus the text of any other node upstream of an
+    output: LLM helpers, wildcard or concat nodes whose inputs are not named like prompts. Without
+    these, a word visible in the prompt view could not be found by the Gallery search or grouped
+    by the similar-prompts finder. Settings such as sampler or model names are not included.
+    """
+    texts = list(extract_prompt_texts(prompt))
+    seen = {text.strip() for text in texts}
+    nodes, _ = _collect_prompt_nodes(prompt, None, None, max_loose=200)
+    for node in nodes:
+        for entry in node["texts"]:
+            if entry["text"] not in seen:
+                seen.add(entry["text"])
+                texts.append(entry["text"])
+    return texts
+
+
 def get_prompt_segments_from_graph(prompt):
     """Return the individual lower-cased prompt strings (one per text input).
 
@@ -379,7 +398,7 @@ def get_prompt_segments_from_graph(prompt):
     """
     segments = []
     budget = _MAX_TEXT_CHARS_PER_FILE
-    for text in extract_prompt_texts(prompt):
+    for text in extract_search_texts(prompt):
         if budget <= 0:
             break
         text = text.lower()[:budget]
@@ -389,8 +408,8 @@ def get_prompt_segments_from_graph(prompt):
 
 
 def get_prompt_search_text_from_graph(prompt):
-    """Return lower-cased text-encoder prompt text from an API-format graph."""
-    return "\n".join(extract_prompt_texts(prompt)).lower()[:_MAX_TEXT_CHARS_PER_FILE]
+    """Return lower-cased prompt text (see extract_search_texts) from an API-format graph."""
+    return "\n".join(extract_search_texts(prompt)).lower()[:_MAX_TEXT_CHARS_PER_FILE]
 
 
 # --------------------------------------------------------------------------- #
