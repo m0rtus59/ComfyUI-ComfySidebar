@@ -784,9 +784,9 @@ export function injectStyles() {
         }
 
         /* Round (X) Close Button across all preview overlays (matches buttons, ignores images/sliders) */
-        body.comfy-sidebar-overlay-active button[style*="50%"],
-        body.comfy-sidebar-overlay-active [style*="border-radius: 50%"]:not(img):not(video):not(.comfy-sidebar-comparison-handle):not(.comfy-sidebar-comparison-slider):not(.comfy-sidebar-comparison-media),
-        body.comfy-sidebar-overlay-active [style*="border-radius:50%"]:not(img):not(video):not(.comfy-sidebar-comparison-handle):not(.comfy-sidebar-comparison-slider):not(.comfy-sidebar-comparison-media),
+        body.comfy-sidebar-overlay-active > div:is([style*="position: fixed"], [style*="position:fixed"]) button[style*="50%"],
+        body.comfy-sidebar-overlay-active > div:is([style*="position: fixed"], [style*="position:fixed"]) [style*="border-radius: 50%"]:not(img):not(video):not(.comfy-sidebar-comparison-handle):not(.comfy-sidebar-comparison-slider):not(.comfy-sidebar-comparison-media),
+        body.comfy-sidebar-overlay-active > div:is([style*="position: fixed"], [style*="position:fixed"]) [style*="border-radius:50%"]:not(img):not(video):not(.comfy-sidebar-comparison-handle):not(.comfy-sidebar-comparison-slider):not(.comfy-sidebar-comparison-media),
         .comfy-sidebar-comparison-overlay button[style*="50%"],
         div[class*="sidebar-overlay"] button[style*="50%"] {
             background: var(--card, var(--secondary, rgba(30, 30, 30, 0.9))) !important;
@@ -796,9 +796,9 @@ export function injectStyles() {
             transition: all 0.15s ease-in-out !important;
         }
 
-        body.comfy-sidebar-overlay-active button[style*="50%"]:hover,
-        body.comfy-sidebar-overlay-active [style*="border-radius: 50%"]:not(img):not(video):not(.comfy-sidebar-comparison-handle):not(.comfy-sidebar-comparison-slider):not(.comfy-sidebar-comparison-media):hover,
-        body.comfy-sidebar-overlay-active [style*="border-radius:50%"]:not(img):not(video):not(.comfy-sidebar-comparison-handle):not(.comfy-sidebar-comparison-slider):not(.comfy-sidebar-comparison-media):hover,
+        body.comfy-sidebar-overlay-active > div:is([style*="position: fixed"], [style*="position:fixed"]) button[style*="50%"]:hover,
+        body.comfy-sidebar-overlay-active > div:is([style*="position: fixed"], [style*="position:fixed"]) [style*="border-radius: 50%"]:not(img):not(video):not(.comfy-sidebar-comparison-handle):not(.comfy-sidebar-comparison-slider):not(.comfy-sidebar-comparison-media):hover,
+        body.comfy-sidebar-overlay-active > div:is([style*="position: fixed"], [style*="position:fixed"]) [style*="border-radius:50%"]:not(img):not(video):not(.comfy-sidebar-comparison-handle):not(.comfy-sidebar-comparison-slider):not(.comfy-sidebar-comparison-media):hover,
         .comfy-sidebar-comparison-overlay button[style*="50%"]:hover,
         div[class*="sidebar-overlay"] button[style*="50%"]:hover {
             color: #ffffff !important;
@@ -806,10 +806,10 @@ export function injectStyles() {
             background: var(--primary, var(--p-primary-color, #ea580c)) !important;
         }
 
-        body.comfy-sidebar-overlay-active [style*="50%"] svg,
-        body.comfy-sidebar-overlay-active [style*="50%"] i,
-        body.comfy-sidebar-overlay-active [style*="50%"] line,
-        body.comfy-sidebar-overlay-active [style*="50%"] path {
+        body.comfy-sidebar-overlay-active > div:is([style*="position: fixed"], [style*="position:fixed"]) [style*="50%"] svg,
+        body.comfy-sidebar-overlay-active > div:is([style*="position: fixed"], [style*="position:fixed"]) [style*="50%"] i,
+        body.comfy-sidebar-overlay-active > div:is([style*="position: fixed"], [style*="position:fixed"]) [style*="50%"] line,
+        body.comfy-sidebar-overlay-active > div:is([style*="position: fixed"], [style*="position:fixed"]) [style*="50%"] path {
             stroke: currentColor !important;
             color: inherit !important;
         }
@@ -1030,6 +1030,19 @@ export function injectStyles() {
         @keyframes comfy-sidebar-spin {
             from { transform: rotate(0deg); }
             to { transform: rotate(360deg); }
+        }
+
+        /* Spinning ring around a round overlay button (e.g. the close button) while work is running */
+        .comfy-sidebar-busy::after {
+            content: "";
+            position: absolute;
+            inset: -6px;
+            border-radius: 50%;
+            border: 2px solid transparent;
+            border-top-color: var(--primary, var(--p-primary-color, #38bdf8));
+            border-right-color: color-mix(in srgb, var(--primary, var(--p-primary-color, #38bdf8)) 35%, transparent);
+            animation: comfy-sidebar-spin 0.9s linear infinite;
+            pointer-events: none;
         }
 
         /* Runtime Preview Dock in Properties Panel */

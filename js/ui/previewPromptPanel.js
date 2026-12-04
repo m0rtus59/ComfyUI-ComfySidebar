@@ -26,9 +26,9 @@ export function createPromptPanel({ onVisibilityChange = () => {}, getExecutedNo
     Object.assign(element.style, {
         position: "absolute", left: "6px", right: "6px", bottom: "0",
         display: "none", flexDirection: "column", maxHeight: "78%",
-        // Tall on purpose: LLM-enhanced prompts run long. Right padding leaves room for the
-        // preview's action panel in the bottom-right corner.
-        padding: "120px 160px 28px 28px", boxSizing: "border-box",
+        // Tall on purpose: LLM-enhanced prompts run long. Side padding keeps the text clear of the
+        // previous-image arrow on the left and the action panel in the bottom-right corner.
+        padding: "120px 160px 28px 60px", boxSizing: "border-box",
         background: "linear-gradient(to top, rgba(0, 0, 0, 0.95) 0%, rgba(0, 0, 0, 0.88) 55%, rgba(0, 0, 0, 0.6) 80%, rgba(0, 0, 0, 0) 100%)",
         // The faded top edge must not swallow clicks meant for the image behind it.
         pointerEvents: "none", zIndex: "32"
