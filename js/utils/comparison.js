@@ -545,7 +545,8 @@ function createComparisonViewer(baseSrc, onDestroy = () => {}, navigationItems =
                 e.preventDefault();
                 e.stopPropagation();
                 navigate(e.key === "ArrowRight" ? 1 : -1);
-            } else if (e.key === "Delete" && !e.repeat && !mediaB && navAssets[navIndex] && typeof previewOptions.onDelete === "function") {
+            } else if (e.key === "Delete" && !e.repeat && !mediaB && deleteButton?.style.display !== "none" &&
+                navAssets[navIndex] && typeof previewOptions.onDelete === "function") {
                 e.preventDefault();
                 e.stopPropagation();
                 // Uses the same two-step confirmation state as clicking the trash icon.
