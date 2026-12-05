@@ -26,7 +26,12 @@ function extractNodeTitles(outputs, workflow, promptGraph = null) {
     }
 
     for (const nodeId of nodeIds) {
-        const title = getNodeTitle(nodeId, workflow, promptGraph);
+        // Match the frontend's execution-ID lookup: prompt metadata takes priority
+        // over workflow/canvas IDs, which may refer to a different node in nested runs.
+        const promptNode = promptGraph?.[nodeId];
+        const title = promptNode
+            ? (promptNode._meta?.title || promptNode.class_type || getNodeTitle(nodeId, workflow, promptGraph))
+            : getNodeTitle(nodeId, workflow, promptGraph);
         if (title) titles[nodeId] = title;
     }
     return titles;
