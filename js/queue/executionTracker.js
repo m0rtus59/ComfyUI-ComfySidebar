@@ -1,5 +1,4 @@
 import { api } from "/scripts/api.js";
-import { app } from "/scripts/app.js";
 import { store } from "../core/store.js";
 import { PromptStatus, SettingIds } from "../core/constants.js";
 import { createPromptState, activatePrompt, updatePromptProgress } from "../core/promptState.js";
@@ -26,11 +25,12 @@ export function setupExecutionTracker(onTargetedProgressUpdate) {
         const pid = String(e.detail.prompt_id);
         store.setActivePromptId(pid);
 
-        const activeWorkspaceWorkflow = app.graph?.serialize ? app.graph.serialize() : null;
         const existing = store.getPrompt(pid);
+        const workflowId = e.detail?.workflow_id || existing?.workflowId || null;
+        const knownWorkflow = existing?.workflow || null;
 
         if (existing) {
-            activatePrompt(existing, { workflow: activeWorkspaceWorkflow });
+            activatePrompt(existing, { workflow: knownWorkflow, workflowId });
             store.updatePrompt(pid, existing);
         } else {
             const seq = store.nextSequence();
@@ -40,7 +40,8 @@ export function setupExecutionTracker(onTargetedProgressUpdate) {
                 progress: 0,
                 progressText: "Processing...",
                 timestamp: seq,
-                workflow: activeWorkspaceWorkflow,
+                workflow: knownWorkflow,
+                workflowId,
                 startTime: Date.now()
             });
             store.setPrompt(pid, newState);
@@ -80,8 +81,9 @@ export function setupExecutionTracker(onTargetedProgressUpdate) {
                 prompt.activeNodeId = String(nodeId);
                 if (!Array.isArray(prompt.executedNodes)) prompt.executedNodes = [];
                 if (!prompt.executedNodes.includes(prompt.activeNodeId)) prompt.executedNodes.push(prompt.activeNodeId);
-                const node = app.graph?.getNodeById ? app.graph.getNodeById(nodeId) : null;
-                prompt.activeNodeName = node ? (node.title || node.type) : `Node #${nodeId}`;
+                const workflowNode = prompt.workflow?.nodes?.find(n => String(n.id) === String(nodeId));
+                prompt.activeNodeName = prompt.nodeTitles?.[String(nodeId)] ||
+                    (workflowNode ? (workflowNode.title || workflowNode.type) : `Node #${nodeId}`);
             } else {
                 prompt.activeNodeName = "Finishing...";
             }
@@ -105,42 +107,78 @@ export function setupExecutionTracker(onTargetedProgressUpdate) {
         store.updatePrompt(pid, prompt, { throttleSave: true });
     };
 
-    const onBPreview = (e) => {
-        const activeTasks = store.getAllPrompts().filter(t => t.status === PromptStatus.ACTIVE);
-        if (activeTasks.length > 0) {
-            const prompt = activeTasks[0];
-            const newBlobUrl = URL.createObjectURL(e.detail);
+    // Type-4 preview frames dispatch both the metadata event and the legacy b_preview
+    // event with the same Blob. Track that Blob so the compatibility event is not handled twice.
+    const metadataPreviewBlobs = new WeakSet();
 
-            // Clean up the previous unreferenced blob immediately to prevent browser memory leaks
-            if (prompt._oldPreviewBlobUrl && prompt._oldPreviewBlobUrl !== prompt._previewBlobUrl) {
-                try { URL.revokeObjectURL(prompt._oldPreviewBlobUrl); } catch (_) {}
-            }
+    const applyPreviewToPrompt = (prompt, blob) => {
+        if (!prompt || prompt.status !== PromptStatus.ACTIVE || !blob) return;
+        const newBlobUrl = URL.createObjectURL(blob);
 
-            prompt._oldPreviewBlobUrl = prompt._previewBlobUrl;
-            prompt._previewBlobUrl = newBlobUrl;
-            prompt.images = [{ url: newBlobUrl }];
-            // blob: previews are never persisted, so don't let preview frames drive saves
-            store.updatePrompt(prompt.pid, prompt, { throttleSave: true });
-
-            // Update live fullscreen preview if currently open
-            updateActiveComparisonPreview(prompt.pid, newBlobUrl);
-
-            // If Runtime Preview mode is enabled but the overlay was closed, auto-open it
-            if (isRuntimePreviewEnabled() && !getActiveComparisonViewer()) {
-                showFullscreenPreview([newBlobUrl], false, prompt.pid);
-            }
-
-            // Update the active card in the sidebar
-            if (typeof onTargetedProgressUpdate === "function") {
-                onTargetedProgressUpdate(prompt.pid, prompt.progress, prompt.activeNodeName);
-            }
+        // Keep the current and previous frame alive, revoking the older unreferenced frame.
+        if (prompt._oldPreviewBlobUrl && prompt._oldPreviewBlobUrl !== prompt._previewBlobUrl) {
+            try { URL.revokeObjectURL(prompt._oldPreviewBlobUrl); } catch (_) {}
         }
+
+        prompt._oldPreviewBlobUrl = prompt._previewBlobUrl;
+        prompt._previewBlobUrl = newBlobUrl;
+        prompt.images = [{ url: newBlobUrl }];
+        store.updatePrompt(prompt.pid, prompt, { throttleSave: true });
+
+        updateActiveComparisonPreview(prompt.pid, newBlobUrl);
+        if (isRuntimePreviewEnabled() && !getActiveComparisonViewer()) {
+            showFullscreenPreview([newBlobUrl], false, prompt.pid);
+        }
+        if (typeof onTargetedProgressUpdate === "function") {
+            onTargetedProgressUpdate(prompt.pid, prompt.progress, prompt.activeNodeName);
+        }
+    };
+
+    const onBPreviewWithMetadata = (e) => {
+        const { blob, jobId, workflowId } = e.detail || {};
+        if (!blob || typeof blob !== "object") return;
+        metadataPreviewBlobs.add(blob);
+
+        const pid = jobId ? String(jobId) : "";
+        const prompt = pid ? store.getPrompt(pid) : null;
+        if (prompt) {
+            if (workflowId) prompt.workflowId = String(workflowId);
+            applyPreviewToPrompt(prompt, blob);
+        } else if (pid) {
+            // Queue synchronization can lag the first preview event by a tick.
+            void syncQueue().then(() => {
+                const queuedPrompt = store.getPrompt(pid);
+                if (queuedPrompt) {
+                    if (workflowId) queuedPrompt.workflowId = String(workflowId);
+                    applyPreviewToPrompt(queuedPrompt, blob);
+                }
+            });
+        }
+    };
+
+    const onBPreview = (e) => {
+        const blob = e.detail;
+        if (blob && typeof blob === "object" && metadataPreviewBlobs.has(blob)) {
+            metadataPreviewBlobs.delete(blob);
+            return;
+        }
+
+        // Older ComfyUI versions send only b_preview. Prefer the explicit active ID;
+        // if there are multiple active jobs and no active ID, don't guess ownership.
+        const activeId = store.ui.currentlyActivePromptId;
+        let prompt = activeId ? store.getPrompt(activeId) : null;
+        if (!prompt || prompt.status !== PromptStatus.ACTIVE) {
+            const activeTasks = store.getAllPrompts().filter(t => t.status === PromptStatus.ACTIVE);
+            prompt = activeTasks.length === 1 ? activeTasks[0] : null;
+        }
+        applyPreviewToPrompt(prompt, blob);
     };
 
     const onExecuted = (e) => {
         const pid = e.detail.prompt_id ? String(e.detail.prompt_id) : null;
         if (pid && store.hasPrompt(pid)) {
             const prompt = store.getPrompt(pid);
+            if (e.detail.workflow_id) prompt.workflowId = String(e.detail.workflow_id);
             const nodeImgs = findImagesInOutputs({ [e.detail.node]: e.detail.output }, prompt.workflow);
             // Only update prompt.images if this node actually produced real output images
             const hasRealNewImgs = nodeImgs.some(img => !img.isFallback);
@@ -190,6 +228,7 @@ export function setupExecutionTracker(onTargetedProgressUpdate) {
     api.addEventListener("progress", onProgress);
     api.addEventListener("executing", onExecuting);
     api.addEventListener("execution_cached", onExecutionCached);
+    api.addEventListener("b_preview_with_metadata", onBPreviewWithMetadata);
     api.addEventListener("b_preview", onBPreview);
     api.addEventListener("executed", onExecuted);
     api.addEventListener("execution_success", onExecutionSuccess);
@@ -203,6 +242,7 @@ export function setupExecutionTracker(onTargetedProgressUpdate) {
         api.removeEventListener("progress", onProgress);
         api.removeEventListener("executing", onExecuting);
         api.removeEventListener("execution_cached", onExecutionCached);
+        api.removeEventListener("b_preview_with_metadata", onBPreviewWithMetadata);
         api.removeEventListener("b_preview", onBPreview);
         api.removeEventListener("executed", onExecuted);
         api.removeEventListener("execution_success", onExecutionSuccess);
