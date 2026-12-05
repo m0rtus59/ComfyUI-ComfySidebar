@@ -86,7 +86,7 @@ export async function syncQueue() {
             store.setActivePromptId(item.pid);
 
             const existing = store.getPrompt(item.pid);
-            const activeWorkflow = item.workflow || (app.graph?.serialize?.() || null);
+            const activeWorkflow = item.workflow || existing?.workflow || null;
 
             if (!existing) {
                 const seq = store.nextSequence();
@@ -138,7 +138,7 @@ export async function syncQueue() {
                     queueNumber: number,
                     progressText: `Pending... (#${number})`,
                     timestamp: seq,
-                    workflow: app.graph?.serialize ? app.graph.serialize() : null
+                    workflow: item.workflow || null
                 });
                 store.setPrompt(item.pid, newState);
             } else if (existing.status === PromptStatus.PENDING) {
