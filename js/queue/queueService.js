@@ -126,6 +126,15 @@ export async function syncQueue() {
                 } else {
                     if (!existing.workflow && activeWorkflow) existing.workflow = activeWorkflow;
                     if (Object.keys(titles).length > 0) Object.assign(existing.nodeTitles, titles);
+
+                    // The executing event can arrive before queue metadata is available.
+                    // If that happened, replace its temporary "Node #id" label as soon as
+                    // the queue sync resolves the node title.
+                    if (existing.activeNodeId) {
+                        const resolvedTitle = existing.nodeTitles[String(existing.activeNodeId)];
+                        if (resolvedTitle) existing.activeNodeName = resolvedTitle;
+                    }
+
                     store.updatePrompt(item.pid, existing);
                 }
             }
