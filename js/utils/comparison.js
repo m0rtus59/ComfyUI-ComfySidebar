@@ -1145,7 +1145,7 @@ function createComparisonViewer(baseSrc, onDestroy = () => {}, navigationItems =
                 ...(prompt.nodeOutputs ? findImagesInOutputs(prompt.nodeOutputs, prompt.workflow) : [])
             ];
             const nextAssets = candidates.filter((asset, index, all) =>
-                asset && isImageFormat(asset.filename || asset.url) &&
+                asset && !asset.isFallback && isImageFormat(asset.filename || asset.url) &&
                 !(typeof asset.url === "string" && asset.url.startsWith("blob:")) &&
                 all.findIndex(other => other && (other.filename || other.url) === (asset.filename || asset.url)) === index
             );
