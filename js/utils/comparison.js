@@ -4,7 +4,7 @@ import { createTextReader } from "./text_reader.js";
 import { stopAllAudioPlayback } from "../ui/audioController.js";
 import { SidebarOverlay } from "./overlay.js";
 import { store } from "../core/store.js";
-import { PromptStatus } from "../core/constants.js";
+import { PromptStatus, StoreEvents } from "../core/constants.js";
 import { t } from "../core/i18n.js";
 import { deleteFileOnServer, removeImageFromNodeOutputs, canOpenAsWorkflow, openAssetAsWorkflow } from "../ui/mediaActions.js";
 import { createPromptPanel, canShowPrompt } from "../ui/previewPromptPanel.js";
@@ -1112,14 +1112,21 @@ function createComparisonViewer(baseSrc, onDestroy = () => {}, navigationItems =
     updateActionBar = () => {
         const asset = navAssets[navIndex];
         const comparing = !!mediaB;
-        const showDelete = !comparing && !!asset && typeof previewOptions.onDelete === "function";
-        const showWorkflow = !comparing && canOpenAsWorkflow(asset);
-        const showPrompt = !comparing && canShowPrompt(asset);
+        const targetPrompt = activeComparisonViewer?.targetPid
+            ? store.getPrompt(activeComparisonViewer.targetPid)
+            : null;
+        const isGenerating = targetPrompt?.status === PromptStatus.ACTIVE;
+        // A live preview is transient: hide the entire action bar until the run has finished.
+        const isTemporaryPreview = typeof asset?.url === "string" && asset.url.startsWith("blob:");
+        const showDelete = !isGenerating && !isTemporaryPreview && !comparing &&
+            !!asset && typeof previewOptions.onDelete === "function";
+        const showWorkflow = !isGenerating && !comparing && canOpenAsWorkflow(asset);
+        const showPrompt = !isGenerating && !comparing && canShowPrompt(asset);
         deleteButton.style.display = showDelete ? "flex" : "none";
         workflowButton.style.display = showWorkflow ? "flex" : "none";
         promptButton.style.display = showPrompt ? "flex" : "none";
         actionsPanel.style.display = showDelete || showWorkflow || showPrompt ? "flex" : "none";
-        // Closed with the bar: for a jpg (no readable prompt) or while comparing.
+        // Closed with the bar: for a jpg (no readable prompt), during generation, or while comparing.
         if (!showPrompt) promptPanel.hide();
     };
     // On navigation an open prompt view follows the image: re-read it for the new one.
@@ -1127,6 +1134,38 @@ function createComparisonViewer(baseSrc, onDestroy = () => {}, navigationItems =
         updateActionBar();
         if (promptPanel.isOpen) promptPanel.show(navAssets[navIndex]);
     };
+
+    // The preview can stay open across execution completion. Refresh its assets and action
+    // buttons when the owning queue card changes instead of waiting for the user to reopen it.
+    const unsubscribePromptUpdates = store.on(StoreEvents.PROMPT_UPDATED, ({ pid, prompt }) => {
+        if (!activeComparisonViewer || String(activeComparisonViewer.targetPid) !== String(pid) || !prompt) return;
+
+        if (prompt.status !== PromptStatus.ACTIVE) {
+            const candidates = [
+                ...(prompt.images || []),
+                ...(prompt.nodeOutputs ? findImagesInOutputs(prompt.nodeOutputs, prompt.workflow) : [])
+            ];
+            const nextAssets = candidates.filter((asset, index, all) =>
+                asset && isImageFormat(asset.filename || asset.url) &&
+                !(typeof asset.url === "string" && asset.url.startsWith("blob:")) &&
+                all.findIndex(other => other && (other.filename || other.url) === (asset.filename || asset.url)) === index
+            );
+            if (nextAssets.length) {
+                const currentSrc = navItems[navIndex];
+                const nextItems = nextAssets.map(asset => asset.url ||
+                    (window.location.origin + `/view?filename=${encodeURIComponent(asset.filename)}&type=${asset.type || "output"}&subfolder=${encodeURIComponent(asset.subfolder || "")}&rand=${encodeURIComponent(pid)}`));
+                const currentIndex = nextItems.indexOf(currentSrc);
+                navAssets = nextAssets;
+                navItems = nextItems;
+                navIndex = currentIndex >= 0 ? currentIndex : 0;
+                navigate(0);
+                return;
+            }
+        }
+
+        updateActions();
+    });
+    overlay.addCleanup(unsubscribePromptUpdates);
     navigate = (delta) => {
         if (!navItems.length || (navItems.length < 2 && delta !== 0)) return;
         navIndex = (navIndex + delta + navItems.length) % navItems.length;
