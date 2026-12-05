@@ -562,8 +562,7 @@ def _history_run_texts(filename, subfolder, folder_type):
     """
     try:
         queue = PromptServer.instance.prompt_queue
-        with queue.mutex:
-            items = list(queue.history.items())
+        items = list(queue.get_history().items())
     except Exception:
         return {}
     outputs = prompt_search.find_history_outputs(items, filename, subfolder, folder_type)
