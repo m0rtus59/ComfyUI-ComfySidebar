@@ -17,6 +17,7 @@ export function createPromptState(pid, initial = {}) {
         queueNumber: initial.queueNumber || null,
         timestamp: typeof initial.timestamp === "number" ? initial.timestamp : Date.now(),
         workflow: initial.workflow || null,
+        workflowId: initial.workflowId ? String(initial.workflowId) : null,
         activeNodeName: initial.activeNodeName || "",
         startTime: initial.startTime || null,
         endTime: initial.endTime || null,
@@ -49,6 +50,7 @@ export function activatePrompt(state, patch = {}) {
     state.duration = null;
     state._hasValidatedIntermediates = true; // New live prompt; files are fresh
     if (patch.workflow) state.workflow = patch.workflow;
+    if (patch.workflowId) state.workflowId = String(patch.workflowId);
     if (patch.activeNodeName !== undefined) state.activeNodeName = patch.activeNodeName;
     if (patch.nodeTitles) Object.assign(state.nodeTitles, patch.nodeTitles);
     if (typeof patch.timestamp === "number") state.timestamp = patch.timestamp;
