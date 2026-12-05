@@ -1,5 +1,4 @@
 import { api } from "/scripts/api.js";
-import { app } from "/scripts/app.js";
 import { store } from "../core/store.js";
 import { PromptStatus, StoreEvents, SettingIds } from "../core/constants.js";
 import { getSetting } from "../core/settings.js";
