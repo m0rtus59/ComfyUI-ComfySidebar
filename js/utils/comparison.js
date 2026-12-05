@@ -1112,9 +1112,8 @@ function createComparisonViewer(baseSrc, onDestroy = () => {}, navigationItems =
     updateActionBar = () => {
         const asset = navAssets[navIndex];
         const comparing = !!mediaB;
-        const targetPrompt = activeComparisonViewer?.targetPid
-            ? store.getPrompt(activeComparisonViewer.targetPid)
-            : null;
+        const targetPid = previewOptions.targetPid || activeComparisonViewer?.targetPid;
+        const targetPrompt = targetPid ? store.getPrompt(targetPid) : null;
         const isGenerating = targetPrompt?.status === PromptStatus.ACTIVE;
         // A live preview is transient: hide the entire action bar until the run has finished.
         const isTemporaryPreview = typeof asset?.url === "string" && asset.url.startsWith("blob:");
@@ -1373,7 +1372,7 @@ export function showFullscreenPreview(imgSrcs, isShiftClick = false, pid = null,
         () => { activeComparisonViewer = null; },
         navigationItems,
         selectedIndex,
-        previewOptions
+        { ...previewOptions, targetPid: pidStr }
     );
     if (activeComparisonViewer) {
         activeComparisonViewer.targetPid = pidStr;
