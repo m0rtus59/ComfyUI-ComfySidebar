@@ -7,6 +7,13 @@ import { findImagesInOutputs, findTextsInOutputs } from "../utils/utils.js";
 import { updateActiveComparisonPreview, isRuntimePreviewEnabled, focusRuntimePreviewTarget, getActiveComparisonViewer, showFullscreenPreview } from "../utils/comparison.js";
 import { getSetting } from "../core/settings.js";
 
+function updateWorkflowProgress(prompt) {
+    const total = Number(prompt.executionNodeCount) || 0;
+    if (total <= 0) return;
+    const completed = new Set(prompt.completedExecutionNodes || []).size;
+    prompt.workflowProgress = Math.max(0, Math.min(100, Math.round((completed / total) * 100)));
+}
+
 export function setupExecutionTracker(onTargetedProgressUpdate) {
     const onStatus = () => syncQueue();
 
@@ -104,7 +111,50 @@ export function setupExecutionTracker(onTargetedProgressUpdate) {
         const known = new Set(prompt.executedNodes || []);
         for (const id of nodes) known.add(String(id));
         prompt.executedNodes = [...known];
+
+        const completed = new Set(prompt.completedExecutionNodes || []);
+        for (const id of nodes) completed.add(String(id));
+        prompt.completedExecutionNodes = [...completed];
+        updateWorkflowProgress(prompt);
         store.updatePrompt(pid, prompt, { throttleSave: true });
+    };
+
+    // ComfyUI 0.47+ reports execution-ID keyed node states. Use these as the
+    // authoritative source for the active node and for nodes that have finished.
+    const onProgressState = (e) => {
+        const detail = e.detail || {};
+        const pid = detail.prompt_id ? String(detail.prompt_id) : null;
+        if (!pid || !store.hasPrompt(pid)) return;
+
+        const nodes = detail.nodes && typeof detail.nodes === "object" ? detail.nodes : {};
+        const entries = Object.entries(nodes);
+        const prompt = store.getPrompt(pid);
+        if (!prompt.executionNodeCount && entries.length > 0) {
+            prompt.executionNodeCount = entries.length;
+        }
+
+        const completed = new Set(prompt.completedExecutionNodes || []);
+        for (const [executionId, node] of entries) {
+            if (node?.state === "finished") completed.add(String(executionId));
+        }
+        prompt.completedExecutionNodes = [...completed];
+        updateWorkflowProgress(prompt);
+
+        const runningEntry = entries.find(([, node]) => node?.state === "running");
+        if (runningEntry) {
+            const [executionId, node] = runningEntry;
+            const displayNodeId = node.display_node_id || node.node_id || executionId;
+            const nodeName = prompt.nodeTitles?.[String(executionId)] ||
+                prompt.nodeTitles?.[String(displayNodeId)] ||
+                `Node #${displayNodeId}`;
+            prompt.activeNodeId = String(displayNodeId);
+            updatePromptProgress(prompt, Number(node.max) > 0 ? (Number(node.value) / Number(node.max)) * 100 : prompt.progress, nodeName);
+        }
+
+        store.updatePrompt(pid, prompt, { throttleSave: true });
+        if (typeof onTargetedProgressUpdate === "function") {
+            onTargetedProgressUpdate(pid, prompt.progress, prompt.activeNodeName);
+        }
     };
 
     // Type-4 preview frames dispatch both the metadata event and the legacy b_preview
@@ -197,6 +247,11 @@ export function setupExecutionTracker(onTargetedProgressUpdate) {
             if (!prompt.nodeOutputs) prompt.nodeOutputs = {};
             prompt.nodeOutputs[e.detail.node] = e.detail.output;
 
+            const completed = new Set(prompt.completedExecutionNodes || []);
+            completed.add(String(e.detail.node));
+            prompt.completedExecutionNodes = [...completed];
+            updateWorkflowProgress(prompt);
+
             store.updatePrompt(pid, prompt);
         }
     };
@@ -226,6 +281,7 @@ export function setupExecutionTracker(onTargetedProgressUpdate) {
     api.addEventListener("reconnected", onReconnected);
     api.addEventListener("execution_start", onExecutionStart);
     api.addEventListener("progress", onProgress);
+    api.addEventListener("progress_state", onProgressState);
     api.addEventListener("executing", onExecuting);
     api.addEventListener("execution_cached", onExecutionCached);
     api.addEventListener("b_preview_with_metadata", onBPreviewWithMetadata);
@@ -240,6 +296,7 @@ export function setupExecutionTracker(onTargetedProgressUpdate) {
         api.removeEventListener("reconnected", onReconnected);
         api.removeEventListener("execution_start", onExecutionStart);
         api.removeEventListener("progress", onProgress);
+        api.removeEventListener("progress_state", onProgressState);
         api.removeEventListener("executing", onExecuting);
         api.removeEventListener("execution_cached", onExecutionCached);
         api.removeEventListener("b_preview_with_metadata", onBPreviewWithMetadata);
