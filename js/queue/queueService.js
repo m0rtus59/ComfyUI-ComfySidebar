@@ -111,7 +111,9 @@ export async function syncQueue() {
                     texts,
                     nodeOutputs: item.outputs,
                     nodeTitles,
+                    executionNodeCount: Object.keys(item.promptGraph || {}).length,
                     progress: 0,
+                    workflowProgress: 0,
                     progressText: "Processing...",
                     timestamp: seq,
                     workflow: activeWorkflow,
@@ -126,6 +128,8 @@ export async function syncQueue() {
                 } else {
                     if (!existing.workflow && activeWorkflow) existing.workflow = activeWorkflow;
                     if (Object.keys(titles).length > 0) Object.assign(existing.nodeTitles, titles);
+                    const executionNodeCount = Object.keys(item.promptGraph || {}).length;
+                    if (executionNodeCount > 0) existing.executionNodeCount = executionNodeCount;
 
                     // The executing event can arrive before queue metadata is available.
                     // If that happened, replace its temporary "Node #id" label as soon as
