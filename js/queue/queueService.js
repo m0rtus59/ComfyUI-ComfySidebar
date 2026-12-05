@@ -8,12 +8,26 @@ import { findTextsInOutputs, getPrimaryOutputImages, getNodeTitle } from "../uti
 
 function extractNodeTitles(outputs, workflow, promptGraph = null) {
     const titles = {};
-    if (!outputs) return titles;
-    for (const nodeId in outputs) {
-        const title = getNodeTitle(nodeId, workflow, promptGraph);
-        if (title) {
-            titles[nodeId] = title;
+    const nodeIds = new Set(Object.keys(outputs || {}));
+
+    // The executing node often has not produced output yet. Build the title map from
+    // the complete workflow / execution prompt, not just nodes that already have outputs.
+    if (Array.isArray(workflow?.nodes)) {
+        for (const node of workflow.nodes) {
+            if (node?.id !== undefined && node?.id !== null) {
+                nodeIds.add(String(node.id));
+            }
         }
+    }
+    if (promptGraph && typeof promptGraph === "object") {
+        for (const nodeId of Object.keys(promptGraph)) {
+            nodeIds.add(String(nodeId));
+        }
+    }
+
+    for (const nodeId of nodeIds) {
+        const title = getNodeTitle(nodeId, workflow, promptGraph);
+        if (title) titles[nodeId] = title;
     }
     return titles;
 }
@@ -89,7 +103,7 @@ export async function syncQueue() {
 
             if (!existing) {
                 const seq = store.nextSequence();
-                const { images, texts, nodeTitles } = extractPromptOutputs(item.outputs, activeWorkflow);
+                const { images, texts, nodeTitles } = extractPromptOutputs(item.outputs, activeWorkflow, item.promptGraph);
 
                 const newState = createPromptState(item.pid, {
                     status: PromptStatus.ACTIVE,
@@ -105,7 +119,7 @@ export async function syncQueue() {
                 });
                 store.setPrompt(item.pid, newState);
             } else {
-                const titles = extractNodeTitles(item.outputs, activeWorkflow);
+                const titles = extractNodeTitles(item.outputs, activeWorkflow, item.promptGraph);
                 if (existing.status !== PromptStatus.ACTIVE) {
                     activatePrompt(existing, { workflow: activeWorkflow, nodeTitles: titles });
                     store.updatePrompt(item.pid, existing);
