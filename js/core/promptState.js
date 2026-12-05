@@ -9,6 +9,9 @@ export function createPromptState(pid, initial = {}) {
         promptSearchText: typeof initial.promptSearchText === "string" ? initial.promptSearchText : null,
         nodeOutputs: initial.nodeOutputs ? { ...initial.nodeOutputs } : {},
         nodeTitles: initial.nodeTitles ? { ...initial.nodeTitles } : {},
+        executionNodeCount: Number.isInteger(initial.executionNodeCount) ? initial.executionNodeCount : 0,
+        completedExecutionNodes: Array.isArray(initial.completedExecutionNodes) ? [...initial.completedExecutionNodes] : [],
+        workflowProgress: typeof initial.workflowProgress === "number" ? initial.workflowProgress : 0,
         // Ids of the nodes that really ran (or came from cache) in this run; lets the preview
         // leave out workflow branches that were skipped.
         executedNodes: Array.isArray(initial.executedNodes) ? [...initial.executedNodes] : [],
@@ -43,6 +46,8 @@ export function revokePromptBlobs(state) {
 export function activatePrompt(state, patch = {}) {
     state.status = PromptStatus.ACTIVE;
     state.progress = 0;
+    state.workflowProgress = 0;
+    state.completedExecutionNodes = [];
     state.progressText = "Processing...";
     state.rendered = false;
     state.executedNodes = [];
