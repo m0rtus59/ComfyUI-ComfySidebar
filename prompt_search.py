@@ -239,6 +239,7 @@ def _find_heads(prompt, depths):
 _NOT_PROMPT_KEYS = ("filename_prefix", "filename", "path", "url", "folder", "directory")
 _MAX_LOOSE_TEXTS = 12
 _MAX_LOOSE_CHARS = 4000
+_MAX_RUN_TEXT_CHARS = 20000
 
 
 def _is_loose_text(name, value):
@@ -272,7 +273,7 @@ def _workflow_levels(prompt, node_ids):
     return levels
 
 
-def _collect_prompt_nodes(prompt, filename, allowed, max_loose=_MAX_LOOSE_TEXTS):
+def _collect_prompt_nodes(prompt, filename, allowed, max_loose=_MAX_LOOSE_TEXTS, run_texts=None):
     """Text-carrying nodes upstream of the output, in workflow order, and the sampler count.
 
     Texts come from two places: the sampler's positive/negative inputs followed upstream
@@ -314,7 +315,19 @@ def _collect_prompt_nodes(prompt, filename, allowed, max_loose=_MAX_LOOSE_TEXTS)
                 add(node_id, str(name), value[:_MAX_LOOSE_CHARS])
                 loose += 1
 
-    levels = _workflow_levels(prompt, set(depths))
+    # Text a node produced while running (an LLM's reply shown by a display node, for example). It
+    # exists only in the run's recorded outputs, never in the PNG, and display nodes sit beside the
+    # image's own path rather than on it, so they are taken from the whole graph.
+    for node_id, texts in (run_texts or {}).items():
+        node_id = str(node_id)
+        if node_id not in prompt or (allowed is not None and node_id not in allowed):
+            continue
+        for index, text in enumerate(texts):
+            if _is_text_value(text) and text.strip() not in used:
+                add(node_id, "output" if index == 0 else "output %d" % (index + 1), text[:_MAX_RUN_TEXT_CHARS])
+
+    # Levels over the whole graph, so a display node ends up after the node whose text it shows.
+    levels = _workflow_levels(prompt, set(prompt))
     nodes = []
     for node_id in sorted(collected, key=lambda n: (levels.get(n, 0), int(n) if n.isdigit() else 0, n)):
         node = prompt.get(node_id) or {}
@@ -327,7 +340,7 @@ def _collect_prompt_nodes(prompt, filename, allowed, max_loose=_MAX_LOOSE_TEXTS)
     return nodes, samplers
 
 
-def extract_effective_prompts(prompt, filename=None, executed=None):
+def extract_effective_prompts(prompt, filename=None, executed=None, run_texts=None):
     """Prompt text that led to `filename`: one entry per text-carrying node, first inputs first.
 
     Unlike extract_prompt_texts (built for search: every text-encoder string in the graph),
@@ -341,6 +354,9 @@ def extract_effective_prompts(prompt, filename=None, executed=None):
     skipped refine pass; with the run record those are excluded exactly. Without it every
     sampler path in the graph is included.
 
+    `run_texts` is an optional {node_id: [text]} of what nodes produced while running (see
+    extract_history_texts): the processed text an LLM node returned, which the PNG does not hold.
+
     Returns (nodes, pruned, samplers): nodes is a list of
     {"node", "title", "texts": [{"name": input name, "text"}]}.
     """
@@ -348,11 +364,11 @@ def extract_effective_prompts(prompt, filename=None, executed=None):
         return [], False, 0
 
     allowed = {str(node_id) for node_id in executed} if executed else None
-    nodes, samplers = _collect_prompt_nodes(prompt, filename, allowed)
+    nodes, samplers = _collect_prompt_nodes(prompt, filename, allowed, run_texts=run_texts)
     pruned = allowed is not None
     if not nodes and pruned:
         # The run record doesn't match this graph (e.g. ids from a different run): ignore it.
-        nodes, samplers = _collect_prompt_nodes(prompt, filename, None)
+        nodes, samplers = _collect_prompt_nodes(prompt, filename, None, run_texts=run_texts)
         pruned = False
 
     if not nodes:
@@ -367,6 +383,58 @@ def extract_effective_prompts(prompt, filename=None, executed=None):
         if texts:
             nodes = [{"node": None, "title": "", "texts": texts}]
     return nodes, pruned, samplers
+
+
+# Strings in a node's recorded outputs that are file references, not text.
+_FILE_REFERENCE = re.compile(
+    r"\.(png|jpe?g|webp|gif|bmp|tiff?|mp4|webm|mov|mkv|avi|flac|mp3|ogg|wav|m4a|glb|gltf|obj|ply|safetensors|ckpt|pt|pth|bin)$",
+    re.IGNORECASE,
+)
+
+
+def extract_history_texts(outputs):
+    """{node_id: [text]} from the `outputs` of a finished run in ComfyUI's history.
+
+    Display nodes (text/markdown viewers, LLM helpers) report what they show here, as lists of
+    strings. File references such as saved image names are not text and are skipped.
+    """
+    found = {}
+    if not isinstance(outputs, dict):
+        return found
+    for node_id, output in outputs.items():
+        if not isinstance(output, dict):
+            continue
+        texts = []
+        for value in output.values():
+            for item in value if isinstance(value, list) else [value]:
+                if isinstance(item, dict):
+                    item = item.get("text")
+                if isinstance(item, str) and item.strip() and not _FILE_REFERENCE.search(item.strip()):
+                    texts.append(item)
+        if texts:
+            found[str(node_id)] = texts
+    return found
+
+
+def find_history_outputs(history_items, filename, subfolder="", folder_type="output"):
+    """`outputs` of the newest run in `history_items` ([(prompt_id, entry)]) that saved this file."""
+    subfolder = subfolder or ""
+    for _prompt_id, entry in reversed(list(history_items)):
+        outputs = entry.get("outputs") if isinstance(entry, dict) else None
+        if not isinstance(outputs, dict):
+            continue
+        for output in outputs.values():
+            if not isinstance(output, dict):
+                continue
+            for value in output.values():
+                if not isinstance(value, list):
+                    continue
+                for item in value:
+                    if (isinstance(item, dict) and item.get("filename") == filename
+                            and (item.get("subfolder") or "") == subfolder
+                            and (item.get("type") or "output") == (folder_type or "output")):
+                        return outputs
+    return None
 
 
 def extract_search_texts(prompt):

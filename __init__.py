@@ -553,13 +553,30 @@ async def download_clean_handler(request):
         return web.json_response({"error": str(e)}, status=400)
 
 
-def _read_image_prompts(path, executed):
+def _history_run_texts(filename, subfolder, folder_type):
+    """What nodes produced while running the job that saved this file, from ComfyUI's history.
+
+    Display nodes (text/markdown viewers) show text, such as an LLM's reply, that is generated
+    while the job runs and so is not stored in the PNG. History is kept in memory, so this covers
+    images made since the server started.
+    """
+    try:
+        queue = PromptServer.instance.prompt_queue
+        with queue.mutex:
+            items = list(queue.history.items())
+    except Exception:
+        return {}
+    outputs = prompt_search.find_history_outputs(items, filename, subfolder, folder_type)
+    return prompt_search.extract_history_texts(outputs) if outputs else {}
+
+
+def _read_image_prompts(path, executed, run_texts=None):
     """(nodes, pruned, samplers) for a PNG, or None when it has no `prompt` chunk."""
     with open(path, "rb") as f:
         prompt = prompt_search.read_png_prompt(f)
     if prompt is None:
         return None
-    return prompt_search.extract_effective_prompts(prompt, os.path.basename(path), executed)
+    return prompt_search.extract_effective_prompts(prompt, os.path.basename(path), executed, run_texts)
 
 
 @PromptServer.instance.routes.post("/comfy-sidebar/image-prompt")
@@ -585,8 +602,11 @@ async def image_prompt_handler(request):
         elif len(executed) > 20000:
             executed = executed[:20000]
 
+        run_texts = _history_run_texts(
+            os.path.basename(path), (data.get("subfolder") or "").strip(), (data.get("type") or "output").strip()
+        )
         try:
-            result = await asyncio.to_thread(_read_image_prompts, path, executed)
+            result = await asyncio.to_thread(_read_image_prompts, path, executed, run_texts)
         except Exception:
             result = None  # corrupt / non-ComfyUI PNG: same "no prompt" outcome as search
         if result is None:
