@@ -42,6 +42,7 @@ export const PersistenceAdapter = {
                     nodeTitles: state.nodeTitles || {}, // Always preserved across restarts
                     executedNodes: state.executedNodes || [],
                     workflow: includeWorkflow ? state.workflow : null,
+                    workflowId: state.workflowId || null,
                     progress: state.progress || 0,
                     queueNumber: state.queueNumber,
                     progressText: state.progressText || "",
