@@ -1,3 +1,4 @@
+import { api } from "/scripts/api.js";
 import { SettingIds, PromptStatus } from "../core/constants.js";
 import { t } from "../core/i18n.js";
 import { deleteFileOnServer, openFileOrFolder, copyImageToClipboard, createCleanDownloadButton, syncCleanDownloadButton } from "./mediaActions.js";
@@ -156,7 +157,7 @@ async function fetchGalleryData(subfolder = "", searchQuery = "") {
         const queryParams = new URLSearchParams({ subfolder: normalized });
         if (searchQuery) queryParams.set("search", searchQuery);
 
-        const res = await fetch(`/comfy-sidebar/gallery/list?${queryParams.toString()}`, { signal: controller.signal });
+        const res = await api.fetchApi(`/comfy-sidebar/gallery/list?${queryParams.toString()}`, { signal: controller.signal });
         if (!res.ok) throw new Error(`HTTP ${res.status}`);
         const data = await res.json();
         cachedFolders = data.folders || [];

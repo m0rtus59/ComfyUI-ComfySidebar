@@ -67,9 +67,9 @@ export function syncNodeVueBadge(node, isIgnored) {
 
 export function syncAllNodeBadges() {
     applySidebarOverride();
-    if (!app.graph || !app.graph._nodes) return;
+    if (!app.rootGraphOrUndefined || !app.rootGraphOrUndefined._nodes) return;
 
-    app.graph._nodes.forEach(node => {
+    app.rootGraphOrUndefined._nodes.forEach(node => {
         if (!node.properties) node.properties = {};
         const isIgnored = !!node.properties.ignoreInQueue;
 
@@ -77,13 +77,13 @@ export function syncAllNodeBadges() {
             if (node.boxcolor !== "#ff3333") {
                 node._oldBoxcolor = node.boxcolor || "";
                 node.boxcolor = "#ff3333";
-                if (app.graph) app.graph.setDirtyCanvas(true, true);
+                if (app.rootGraphOrUndefined) app.rootGraphOrUndefined.setDirtyCanvas(true, true);
             }
         } else {
             if (node.boxcolor === "#ff3333") {
                 node.boxcolor = node._oldBoxcolor || "";
                 delete node._oldBoxcolor;
-                if (app.graph) app.graph.setDirtyCanvas(true, true);
+                if (app.rootGraphOrUndefined) app.rootGraphOrUndefined.setDirtyCanvas(true, true);
             }
         }
 
@@ -179,9 +179,9 @@ export function toggleIgnoreActiveNode(onModified) {
         syncNodeVueBadge(node, isIgnored);
     });
     
-    if (app.graph) {
-        if (app.graph.change) app.graph.change();
-        app.graph.setDirtyCanvas(true, true);
+    if (app.rootGraphOrUndefined) {
+        if (app.rootGraphOrUndefined.change) app.rootGraphOrUndefined.change();
+        app.rootGraphOrUndefined.setDirtyCanvas(true, true);
     }
     if (app.canvas) app.canvas.setDirty(true, true);
 

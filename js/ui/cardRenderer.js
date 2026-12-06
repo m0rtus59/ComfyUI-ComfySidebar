@@ -1,3 +1,4 @@
+import { fetchComfy } from "../core/apiFetch.js";
 import { PromptStatus } from "../core/constants.js";
 import { t } from "../core/i18n.js";
 import { store } from "../core/store.js";
@@ -270,7 +271,7 @@ export function syncCardButtonVisibility(cardObj, state) {
                             if (!img.filename || (img.url && img.url.startsWith("blob:"))) continue;
                             const src = img.url ? img.url : `/view?filename=${encodeURIComponent(img.filename)}&type=${img.type || 'output'}&subfolder=${encodeURIComponent(img.subfolder || '')}${randParam}`;
                             checkPromises.push(
-                                fetch(src, { method: "HEAD" })
+                                fetchComfy(src, { method: "HEAD" })
                                     .then(res => {
                                         if (res.status === 404) {
                                             missingImages.push(img);
@@ -358,7 +359,7 @@ export function syncCardButtonVisibility(cardObj, state) {
                         const src = img.url ? img.url : `/view?filename=${encodeURIComponent(img.filename)}&type=${img.type || 'output'}&subfolder=${encodeURIComponent(img.subfolder || '')}${randParam}`;
                         if (!src.startsWith("blob:")) {
                             try {
-                                const res = await fetch(src, { method: "HEAD" });
+                                const res = await fetchComfy(src, { method: "HEAD" });
                                 if (res.status === 404) {
                                     removeImageFromNodeOutputs(liveState.nodeOutputs, img);
                                     anyMissing = true;

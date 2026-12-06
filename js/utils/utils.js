@@ -1,3 +1,4 @@
+import { fetchComfy } from "../core/apiFetch.js";
 import { app } from "/scripts/app.js";
 import { t } from "../core/i18n.js";
 
@@ -119,8 +120,8 @@ export function isNodeIgnored(nodeId, rawWorkflow) {
         }
     }
 
-    if (app.graph) {
-        const canvasNode = app.graph.getNodeById ? (app.graph.getNodeById(Number(nodeId)) || app.graph.getNodeById(idStr)) : null;
+    if (app.rootGraphOrUndefined) {
+        const canvasNode = app.rootGraphOrUndefined.getNodeById ? (app.rootGraphOrUndefined.getNodeById(Number(nodeId)) || app.rootGraphOrUndefined.getNodeById(idStr)) : null;
         if (canvasNode?.properties?.ignoreInQueue !== undefined) {
             return !!canvasNode.properties.ignoreInQueue;
         }
@@ -153,8 +154,8 @@ export function getNodeTitle(nodeId, rawWorkflow, promptGraph = null) {
         if (pNode.class_type) return pNode.class_type;
     }
 
-    if (app.graph) {
-        const canvasNode = app.graph.getNodeById ? (app.graph.getNodeById(Number(nodeId)) || app.graph.getNodeById(idStr)) : null;
+    if (app.rootGraphOrUndefined) {
+        const canvasNode = app.rootGraphOrUndefined.getNodeById ? (app.rootGraphOrUndefined.getNodeById(Number(nodeId)) || app.rootGraphOrUndefined.getNodeById(idStr)) : null;
         if (canvasNode) {
             return canvasNode.title || canvasNode.type || null;
         }
@@ -469,7 +470,7 @@ export function matchesFilter(state, query) {
 
 export async function extractWorkflowFromPng(imageUrl) {
     try {
-        const res = await fetch(imageUrl);
+        const res = await fetchComfy(imageUrl);
         const buffer = await res.arrayBuffer();
         const view = new DataView(buffer);
 

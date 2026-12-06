@@ -246,7 +246,7 @@ export async function concludeRun(pid, fallbackStatus = PromptStatus.CANCELLED) 
 
     for (let attempt = 0; attempt < 3; attempt++) {
         try {
-            const res = await fetch(`/history/${key}`);
+            const res = await api.fetchApi(`/history/${key}`);
             const hItem = await res.json();
             if (hItem && hItem[key]) {
                 const norm = normalizeHistoryItem(key, hItem[key]);

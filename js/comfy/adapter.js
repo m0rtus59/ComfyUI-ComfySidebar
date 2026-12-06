@@ -371,9 +371,9 @@ export function applySidebarOverride() {
 }
 
 export function centerAndSelectCanvasNode(nodeId) {
-    if (!app.graph || !app.canvas) return false;
+    if (!app.rootGraphOrUndefined || !app.canvas) return false;
     const id = typeof nodeId === "string" ? Number(nodeId) : nodeId;
-    const node = app.graph.getNodeById ? (app.graph.getNodeById(id) || app.graph.getNodeById(String(nodeId))) : null;
+    const node = app.rootGraphOrUndefined.getNodeById ? (app.rootGraphOrUndefined.getNodeById(id) || app.rootGraphOrUndefined.getNodeById(String(nodeId))) : null;
     if (node) {
         if (app.canvas.centerOnNode) app.canvas.centerOnNode(node);
         if (app.canvas.selectNode) app.canvas.selectNode(node);

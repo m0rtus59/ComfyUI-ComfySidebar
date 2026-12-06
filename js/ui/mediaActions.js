@@ -1,3 +1,5 @@
+import { api } from "/scripts/api.js";
+import { fetchComfy } from "../core/apiFetch.js";
 import { app } from "/scripts/app.js";
 import { getSetting, setSetting } from "../core/settings.js";
 import { SettingIds } from "../core/constants.js";
@@ -7,7 +9,7 @@ import { t } from "../core/i18n.js";
 
 export async function copyImageToClipboard(src) {
     try {
-        const res = await fetch(src);
+        const res = await fetchComfy(src);
         let blob = await res.blob();
         if (blob.type !== "image/png") {
             const img = new Image();
@@ -35,7 +37,7 @@ export async function openFileOrFolder(img) {
     if (!img) return;
 
     try {
-        const res = await fetch("/comfy-sidebar/open-folder", {
+        const res = await api.fetchApi("/comfy-sidebar/open-folder", {
             method: "POST",
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify({
@@ -62,7 +64,7 @@ const CLEAN_IMAGE_EXTENSIONS = /\.(png|jpe?g|webp|gif)$/i;
 const CLEAN_MEDIA_EXTENSIONS = /\.(mp4|webm|mov|mkv|flac|mp3|ogg|wav|m4a)$/i;
 
 let ffmpegAvailable = null; // unknown until the server answers; assumed available meanwhile
-fetch("/comfy-sidebar/capabilities")
+api.fetchApi("/comfy-sidebar/capabilities")
     .then(res => (res.ok ? res.json() : null))
     .then(data => { if (data) ffmpegAvailable = !!data.ffmpeg; })
     .catch(() => {});
@@ -79,7 +81,7 @@ export function canDownloadClean(asset) {
 export async function downloadCleanFile(asset) {
     if (!canDownloadClean(asset)) return false;
     try {
-        const res = await fetch("/comfy-sidebar/download-clean", {
+        const res = await api.fetchApi("/comfy-sidebar/download-clean", {
             method: "POST",
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify({
@@ -157,7 +159,7 @@ export async function openAssetAsWorkflow(asset) {
     if (!asset || !asset.filename) return false;
     try {
         const src = `/view?filename=${encodeURIComponent(asset.filename)}&type=${asset.type || "output"}&subfolder=${encodeURIComponent(asset.subfolder || "")}`;
-        const res = await fetch(src);
+        const res = await fetchComfy(src);
         if (!res.ok) return false;
         const blob = await res.blob();
         const file = new File([blob], asset.filename, { type: blob.type });
@@ -186,7 +188,7 @@ export async function fetchImagePrompt(asset, executedNodes = null) {
             type: asset.type || "output"
         };
         if (Array.isArray(executedNodes) && executedNodes.length) body.executed = executedNodes;
-        const res = await fetch("/comfy-sidebar/image-prompt", {
+        const res = await api.fetchApi("/comfy-sidebar/image-prompt", {
             method: "POST",
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify(body)
@@ -222,7 +224,7 @@ export async function deleteFileOnServer(fileItem, { suppressDialog = false, end
         let res;
         let data = {};
         try {
-            res = await fetch(endpoint, {
+            res = await fetchComfy(endpoint, {
                 method: "POST",
                 headers: { "Content-Type": "application/json" },
                 body: JSON.stringify({
@@ -320,7 +322,7 @@ export async function deleteFilesWithFeedback(files, title = "Delete Files") {
 export async function moveTempImageToOutput(fileItem) {
     if (!fileItem || !fileItem.filename || fileItem.type !== "temp") return null;
     try {
-        const res = await fetch("/comfy-sidebar/move-temp-to-output", {
+        const res = await api.fetchApi("/comfy-sidebar/move-temp-to-output", {
             method: "POST",
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify({

@@ -1,3 +1,4 @@
+import { api } from "/scripts/api.js";
 import { t } from "../core/i18n.js";
 import { deleteFileOnServer } from "./mediaActions.js";
 import { attachDeleteConfirmation, setupSpotlightTracker } from "../utils/utils.js";
@@ -178,7 +179,7 @@ export async function openSimilarPromptsDialog(currentSubfolder = "") {
                 threshold: (Number(threshold.value) / 100).toFixed(2)
             });
             if (searchQuery) params.set("search", searchQuery);
-            const response = await fetch("/comfy-sidebar/gallery/similar-prompts?" + params.toString(), {
+            const response = await api.fetchApi("/comfy-sidebar/gallery/similar-prompts?" + params.toString(), {
                 signal: controller.signal
             });
             if (!response.ok) throw new Error("HTTP " + response.status);
