@@ -2,7 +2,7 @@ import { api } from "/scripts/api.js";
 import { store } from "../core/store.js";
 import { PromptStatus, StoreEvents, SettingIds } from "../core/constants.js";
 import { getSetting } from "../core/settings.js";
-import { createPromptState, activatePrompt, finalizePrompt } from "../core/promptState.js";
+import { createPromptState, activatePrompt, finalizePrompt, updateWorkflowProgress } from "../core/promptState.js";
 import { normalizeQueueItem, normalizeHistoryItem } from "./queueNormalizer.js";
 import { findTextsInOutputs, getPrimaryOutputImages, getNodeTitle } from "../utils/utils.js";
 
@@ -85,9 +85,25 @@ async function updatePromptSearchTexts(entries) {
     }
 }
 
+// api.getQueue()/api.getHistory() of current ComfyUI frontends return job summaries from the
+// /api/jobs API: no prompt graph, workflow or outputs, and getHistory() is a plain array. The plugin
+// needs those, so it reads the raw endpoints, which the server still serves, like the frontend's own
+// execution store does for the running prompt.
+async function fetchRawQueue() {
+    const res = await api.fetchApi("/queue");
+    if (!res.ok) throw new Error(`GET /queue ${res.status}`);
+    return res.json();
+}
+
+async function fetchRawHistory(maxItems = 200) {
+    const res = await api.fetchApi(`/history?max_items=${maxItems}`);
+    if (!res.ok) throw new Error(`GET /history ${res.status}`);
+    return res.json();
+}
+
 export async function syncQueue() {
     try {
-        const q = await api.getQueue();
+        const q = await fetchRawQueue();
         const runningList = q.Running || q.queue_running || [];
         const pendingList = q.Pending || q.queue_pending || [];
 
@@ -116,7 +132,8 @@ export async function syncQueue() {
                     texts,
                     nodeOutputs: item.outputs,
                     nodeTitles,
-                    executionNodeCount: Object.keys(item.promptGraph || {}).length,
+                    executionNodes: item.executionNodes,
+                    executionNodeCount: item.executionNodes.length,
                     progress: 0,
                     workflowProgress: 0,
                     progressText: "Processing...",
@@ -129,12 +146,20 @@ export async function syncQueue() {
                 const titles = extractNodeTitles(item.outputs, activeWorkflow, item.promptGraph);
                 if (existing.status !== PromptStatus.ACTIVE) {
                     activatePrompt(existing, { workflow: activeWorkflow, nodeTitles: titles });
+                    if (item.executionNodes.length > 0) {
+                        existing.executionNodes = item.executionNodes;
+                        existing.executionNodeCount = item.executionNodes.length;
+                    }
                     store.updatePrompt(item.pid, existing);
                 } else {
                     if (!existing.workflow && activeWorkflow) existing.workflow = activeWorkflow;
                     if (Object.keys(titles).length > 0) Object.assign(existing.nodeTitles, titles);
-                    const executionNodeCount = Object.keys(item.promptGraph || {}).length;
-                    if (executionNodeCount > 0) existing.executionNodeCount = executionNodeCount;
+                    if (item.executionNodes.length > 0) {
+                        existing.executionNodes = item.executionNodes;
+                        existing.executionNodeCount = item.executionNodes.length;
+                        // Nodes may have finished before this queue read arrived (cached ones do at once).
+                        updateWorkflowProgress(existing);
+                    }
 
                     // The executing event can arrive before queue metadata is available.
                     // If that happened, replace its temporary "Node #id" label as soon as
@@ -169,7 +194,9 @@ export async function syncQueue() {
                     queueNumber: number,
                     progressText: `Pending... (#${number})`,
                     timestamp: seq,
-                    workflow: item.workflow || null
+                    workflow: item.workflow || null,
+                    executionNodes: item.executionNodes,
+                    executionNodeCount: item.executionNodes.length
                 });
                 store.setPrompt(item.pid, newState);
             } else if (existing.status === PromptStatus.PENDING) {
@@ -264,7 +291,7 @@ export async function concludeRun(pid, fallbackStatus = PromptStatus.CANCELLED) 
 
 export async function initSessionAndHistory() {
     try {
-        const historyData = await api.getHistory();
+        const historyData = await fetchRawHistory();
         if (!historyData) return;
 
         const rawEntries = [];

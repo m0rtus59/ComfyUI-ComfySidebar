@@ -9,6 +9,9 @@ export function createPromptState(pid, initial = {}) {
         promptSearchText: typeof initial.promptSearchText === "string" ? initial.promptSearchText : null,
         nodeOutputs: initial.nodeOutputs ? { ...initial.nodeOutputs } : {},
         nodeTitles: initial.nodeTitles ? { ...initial.nodeTitles } : {},
+        // Ids of the nodes this run has to evaluate (the denominator of the overall progress). Runtime
+        // only: it comes from the queue entry of a live run and is not persisted.
+        executionNodes: Array.isArray(initial.executionNodes) ? [...initial.executionNodes] : [],
         executionNodeCount: Number.isInteger(initial.executionNodeCount) ? initial.executionNodeCount : 0,
         completedExecutionNodes: Array.isArray(initial.completedExecutionNodes) ? [...initial.completedExecutionNodes] : [],
         workflowProgress: typeof initial.workflowProgress === "number" ? initial.workflowProgress : 0,
@@ -59,6 +62,23 @@ export function activatePrompt(state, patch = {}) {
     if (patch.activeNodeName !== undefined) state.activeNodeName = patch.activeNodeName;
     if (patch.nodeTitles) Object.assign(state.nodeTitles, patch.nodeTitles);
     if (typeof patch.timestamp === "number") state.timestamp = patch.timestamp;
+    return state;
+}
+
+/**
+ * Overall progress of a run: finished (or cached) nodes out of the nodes it has to evaluate.
+ * With the node set unknown there is nothing honest to show, so the value is left alone rather
+ * than guessed: guessing from the nodes seen so far reads 100% as soon as the first node ends.
+ */
+export function updateWorkflowProgress(state) {
+    const nodes = state.executionNodes;
+    if (!Array.isArray(nodes) || nodes.length === 0) return state;
+    const wanted = new Set(nodes.map(String));
+    let done = 0;
+    for (const id of new Set((state.completedExecutionNodes || []).map(String))) {
+        if (wanted.has(id)) done++;
+    }
+    state.workflowProgress = Math.max(0, Math.min(100, Math.round((done / wanted.size) * 100)));
     return state;
 }
 

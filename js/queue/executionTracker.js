@@ -1,18 +1,11 @@
 import { api } from "/scripts/api.js";
 import { store } from "../core/store.js";
 import { PromptStatus, SettingIds } from "../core/constants.js";
-import { createPromptState, activatePrompt, updatePromptProgress } from "../core/promptState.js";
+import { createPromptState, activatePrompt, updatePromptProgress, updateWorkflowProgress } from "../core/promptState.js";
 import { syncQueue, concludeRun, initSessionAndHistory, clearCancelledOrFailed } from "./queueService.js";
 import { findImagesInOutputs, findTextsInOutputs } from "../utils/utils.js";
 import { updateActiveComparisonPreview, isRuntimePreviewEnabled, focusRuntimePreviewTarget, getActiveComparisonViewer, showFullscreenPreview } from "../utils/comparison.js";
 import { getSetting } from "../core/settings.js";
-
-function updateWorkflowProgress(prompt) {
-    const total = Number(prompt.executionNodeCount) || 0;
-    if (total <= 0) return;
-    const completed = new Set(prompt.completedExecutionNodes || []).size;
-    prompt.workflowProgress = Math.max(0, Math.min(100, Math.round((completed / total) * 100)));
-}
 
 export function setupExecutionTracker(onTargetedProgressUpdate) {
     const onStatus = () => syncQueue();
@@ -85,6 +78,9 @@ export function setupExecutionTracker(onTargetedProgressUpdate) {
         if (activePid && store.hasPrompt(activePid)) {
             const prompt = store.getPrompt(activePid);
             if (nodeId) {
+                // A new node starts at 0: nodes without steps never report progress, which would leave
+                // the previous node's 100% on the bar.
+                if (prompt.activeNodeId !== String(nodeId)) updatePromptProgress(prompt, 0);
                 prompt.activeNodeId = String(nodeId);
                 if (!Array.isArray(prompt.executedNodes)) prompt.executedNodes = [];
                 if (!prompt.executedNodes.includes(prompt.activeNodeId)) prompt.executedNodes.push(prompt.activeNodeId);
@@ -129,15 +125,18 @@ export function setupExecutionTracker(onTargetedProgressUpdate) {
         const nodes = detail.nodes && typeof detail.nodes === "object" ? detail.nodes : {};
         const entries = Object.entries(nodes);
         const prompt = store.getPrompt(pid);
-        if (!prompt.executionNodeCount && entries.length > 0) {
-            prompt.executionNodeCount = entries.length;
-        }
 
+        // The server only lists nodes that have left "pending", so this event says nothing about how
+        // many nodes the run has in total: that comes from the queue entry (executionNodes).
+        // Every listed node is running, finished or failed, i.e. it was part of this run.
         const completed = new Set(prompt.completedExecutionNodes || []);
+        const ran = new Set(prompt.executedNodes || []);
         for (const [executionId, node] of entries) {
+            ran.add(String(executionId));
             if (node?.state === "finished") completed.add(String(executionId));
         }
         prompt.completedExecutionNodes = [...completed];
+        prompt.executedNodes = [...ran];
         updateWorkflowProgress(prompt);
 
         const runningEntry = entries.find(([, node]) => node?.state === "running");
