@@ -1,7 +1,8 @@
+import { api } from "/scripts/api.js";
 import { SettingIds, PromptStatus } from "../core/constants.js";
 import { t } from "../core/i18n.js";
-import { deleteFileOnServer, openFileOrFolder, copyImageToClipboard } from "./mediaActions.js";
-import { extractWorkflowFromPng, isImageFormat, animateCardRemoval, getScrollContainer, calculateGridColumns, downloadJson, setupSpotlightTracker, attachDeleteConfirmation } from "../utils/utils.js";
+import { deleteFileOnServer, openFileOrFolder, copyImageToClipboard, createCleanDownloadButton, syncCleanDownloadButton } from "./mediaActions.js";
+import { extractWorkflowFromPng, isImageFormat, animateCardRemoval, getScrollContainer, calculateGridColumns, downloadJson, setupSpotlightTracker, attachDeleteConfirmation, createCtrlOverlay } from "../utils/utils.js";
 import { getSetting } from "../core/settings.js";
 import { renderCardImages } from "./mediaPreview.js";
 import { showNotification } from "../utils/nodeRenumber.js";
@@ -156,7 +157,7 @@ async function fetchGalleryData(subfolder = "", searchQuery = "") {
         const queryParams = new URLSearchParams({ subfolder: normalized });
         if (searchQuery) queryParams.set("search", searchQuery);
 
-        const res = await fetch(`/comfy-sidebar/gallery/list?${queryParams.toString()}`, { signal: controller.signal });
+        const res = await api.fetchApi(`/comfy-sidebar/gallery/list?${queryParams.toString()}`, { signal: controller.signal });
         if (!res.ok) throw new Error(`HTTP ${res.status}`);
         const data = await res.json();
         cachedFolders = data.folders || [];
@@ -366,7 +367,11 @@ function createFileCard(file) {
         }
     });
 
+    const btnClean = createCleanDownloadButton(() => fileAsset);
+    syncCleanDownloadButton(btnClean, fileAsset);
+
     hoverPanel.appendChild(btnDownload);
+    hoverPanel.appendChild(btnClean);
     if (btnJson) hoverPanel.appendChild(btnJson);
     hoverPanel.appendChild(btnDel);
 
@@ -470,9 +475,7 @@ export function renderGallery() {
             name.className = "comfy-sidebar-folder-name";
             name.textContent = folder.name;
 
-            const ctrlOverlay = document.createElement("div");
-            ctrlOverlay.className = "comfy-sidebar-ctrl-overlay";
-            ctrlOverlay.innerHTML = `<i class="pi pi-folder-open"></i><span>${t("Open Folder")}</span>`;
+            const ctrlOverlay = createCtrlOverlay(t("Open Folder"));
 
             folderCard.appendChild(icon);
             folderCard.appendChild(name);

@@ -155,12 +155,42 @@ export function injectStyles() {
             /* Constant box: Ctrl mode only recolors the border, so size and padding
                never animate. Only colors transition (no slide/grow effects). */
             box-sizing: border-box;
-            border: 1px solid transparent;
+            border: 1px solid color-mix(in srgb, var(--foreground, #ffffff) 16%, transparent);
             transition: background-color 0.15s ease, color 0.15s ease, border-color 0.15s ease,
                         box-shadow 0.15s ease, opacity 0.15s ease !important;
             box-shadow: 0 1px 2px rgba(0, 0, 0, 0.3) !important;
             z-index: 20 !important;
             transform: translateZ(0);
+            position: relative;
+        }
+
+        /* Frames glow with a radial highlight that follows the cursor (same spotlight as the card
+           border). --fx/--fy are the cursor position inside the element, set by
+           setupSpotlightTracker; the ring is the highlight masked down to the 1px frame. */
+        .comfy-sidebar-card-action-btn::after,
+        .comfy-sidebar-ctrl-overlay-btn::after {
+            content: "";
+            position: absolute;
+            inset: -1px;
+            padding: 1px;
+            border-radius: inherit;
+            background: radial-gradient(
+                70px circle at var(--fx, -999px) var(--fy, -999px),
+                color-mix(in srgb, var(--primary, var(--p-primary-color, var(--primary-color, var(--accent, currentColor)))) 90%, #ffffff),
+                transparent 100%
+            );
+            -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+            -webkit-mask-composite: xor;
+            mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+            mask-composite: exclude;
+            pointer-events: none;
+            opacity: 0;
+            transition: opacity 0.12s ease-out;
+        }
+        .comfy-sidebar-card:hover .comfy-sidebar-card-action-btn::after,
+        .comfy-sidebar-card:hover .comfy-sidebar-ctrl-overlay-btn::after,
+        .comfy-sidebar-folder-card:hover .comfy-sidebar-ctrl-overlay-btn::after {
+            opacity: 1;
         }
 
         .comfy-sidebar-card-action-btn:hover {
@@ -168,7 +198,8 @@ export function injectStyles() {
             color: #ffffff !important;
         }
 
-        .comfy-sidebar-move-label {
+        .comfy-sidebar-move-label,
+        .comfy-sidebar-clean-label {
             display: inline;
             margin-left: 5px;
             font-size: 10px;
@@ -176,6 +207,24 @@ export function injectStyles() {
             white-space: nowrap;
             font-family: sans-serif;
             letter-spacing: 0.3px;
+        }
+
+        /* Fullscreen preview action panel (open as workflow / prompt / delete) */
+        .comfy-sidebar-preview-action-btn {
+            transition: background-color 0.15s ease, color 0.15s ease, border-color 0.15s ease, opacity 0.15s ease;
+        }
+        .comfy-sidebar-preview-action-btn:hover {
+            background: color-mix(in srgb, var(--primary, var(--p-primary-color, #ea580c)) 28%, transparent) !important;
+            color: var(--foreground, #fff) !important;
+        }
+        .comfy-sidebar-preview-action-btn.active {
+            background: color-mix(in srgb, var(--primary, var(--p-primary-color, #ea580c)) 22%, transparent) !important;
+            border-color: var(--primary, var(--p-primary-color, #ea580c)) !important;
+            color: var(--primary, var(--p-primary-color, #ea580c)) !important;
+        }
+        .comfy-sidebar-preview-prompt-copy:hover {
+            border-color: var(--primary, var(--p-primary-color, #ea580c)) !important;
+            color: #ffffff !important;
         }
 
         /* Fullscreen preview trash button uses the same confirmation glow as card deletes. */
@@ -211,8 +260,9 @@ export function injectStyles() {
             border: 1px solid #ef4444 !important;
         }
 
-        /* Move to Outputs is an advanced Queue action: never show it outside Ctrl mode. */
-        .comfy-sidebar-btn-move {
+        /* Move to Outputs and Download Without Metadata are extended actions: never show them outside Ctrl mode. */
+        .comfy-sidebar-btn-move,
+        .comfy-sidebar-btn-clean {
             display: none !important;
         }
 
@@ -227,7 +277,7 @@ export function injectStyles() {
             letter-spacing: 0.3px;
         }
 
-        body.comfy-sidebar-ctrl-active .comfy-sidebar-card-action-btn:not(.comfy-sidebar-btn-del):not(.comfy-sidebar-btn-move) {
+        body.comfy-sidebar-ctrl-active .comfy-sidebar-card-action-btn:not(.comfy-sidebar-btn-del):not(.comfy-sidebar-btn-move):not(.comfy-sidebar-btn-clean) {
             display: none !important;
         }
 
@@ -240,6 +290,15 @@ export function injectStyles() {
             background-color: #166534 !important;
             color: #ffffff !important;
             border-color: #22c55e !important;
+            width: auto !important;
+            padding: 0 8px !important;
+        }
+
+        body.comfy-sidebar-ctrl-active .comfy-sidebar-btn-clean {
+            display: inline-flex !important;
+            background-color: #1e3a5f !important;
+            color: #ffffff !important;
+            border-color: #3b82f6 !important;
             width: auto !important;
             padding: 0 8px !important;
         }
@@ -269,6 +328,7 @@ export function injectStyles() {
             to { opacity: 1; }
         }
         body.comfy-sidebar-ctrl-active .comfy-sidebar-btn-move,
+        body.comfy-sidebar-ctrl-active .comfy-sidebar-btn-clean,
         body.comfy-sidebar-ctrl-active .comfy-sidebar-gallery-btn-del,
         body.comfy-sidebar-ctrl-active .comfy-sidebar-btn-del .comfy-sidebar-del-label {
             animation: comfy-sidebar-fade-in 0.15s ease both;
@@ -294,6 +354,20 @@ export function injectStyles() {
             pointer-events: none;
             transition: opacity 0.15s ease;
             border-radius: 4px;
+        }
+
+        /* The overlay itself stays a plain frosted layer; only the button in it is framed and glows. */
+        .comfy-sidebar-ctrl-overlay-btn {
+            position: relative;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            gap: 6px;
+            padding: 10px 18px;
+            border-radius: 8px;
+            border: 1px solid color-mix(in srgb, var(--foreground, #ffffff) 16%, transparent);
+            background: color-mix(in srgb, #000000 28%, transparent);
+            box-sizing: border-box;
         }
 
         .comfy-sidebar-ctrl-overlay i {
@@ -710,9 +784,9 @@ export function injectStyles() {
         }
 
         /* Round (X) Close Button across all preview overlays (matches buttons, ignores images/sliders) */
-        body.comfy-sidebar-overlay-active button[style*="50%"],
-        body.comfy-sidebar-overlay-active [style*="border-radius: 50%"]:not(img):not(video):not(.comfy-sidebar-comparison-handle):not(.comfy-sidebar-comparison-slider):not(.comfy-sidebar-comparison-media),
-        body.comfy-sidebar-overlay-active [style*="border-radius:50%"]:not(img):not(video):not(.comfy-sidebar-comparison-handle):not(.comfy-sidebar-comparison-slider):not(.comfy-sidebar-comparison-media),
+        body.comfy-sidebar-overlay-active > div:is([style*="position: fixed"], [style*="position:fixed"]) button[style*="50%"],
+        body.comfy-sidebar-overlay-active > div:is([style*="position: fixed"], [style*="position:fixed"]) [style*="border-radius: 50%"]:not(img):not(video):not(.comfy-sidebar-comparison-handle):not(.comfy-sidebar-comparison-slider):not(.comfy-sidebar-comparison-media),
+        body.comfy-sidebar-overlay-active > div:is([style*="position: fixed"], [style*="position:fixed"]) [style*="border-radius:50%"]:not(img):not(video):not(.comfy-sidebar-comparison-handle):not(.comfy-sidebar-comparison-slider):not(.comfy-sidebar-comparison-media),
         .comfy-sidebar-comparison-overlay button[style*="50%"],
         div[class*="sidebar-overlay"] button[style*="50%"] {
             background: var(--card, var(--secondary, rgba(30, 30, 30, 0.9))) !important;
@@ -722,9 +796,9 @@ export function injectStyles() {
             transition: all 0.15s ease-in-out !important;
         }
 
-        body.comfy-sidebar-overlay-active button[style*="50%"]:hover,
-        body.comfy-sidebar-overlay-active [style*="border-radius: 50%"]:not(img):not(video):not(.comfy-sidebar-comparison-handle):not(.comfy-sidebar-comparison-slider):not(.comfy-sidebar-comparison-media):hover,
-        body.comfy-sidebar-overlay-active [style*="border-radius:50%"]:not(img):not(video):not(.comfy-sidebar-comparison-handle):not(.comfy-sidebar-comparison-slider):not(.comfy-sidebar-comparison-media):hover,
+        body.comfy-sidebar-overlay-active > div:is([style*="position: fixed"], [style*="position:fixed"]) button[style*="50%"]:hover,
+        body.comfy-sidebar-overlay-active > div:is([style*="position: fixed"], [style*="position:fixed"]) [style*="border-radius: 50%"]:not(img):not(video):not(.comfy-sidebar-comparison-handle):not(.comfy-sidebar-comparison-slider):not(.comfy-sidebar-comparison-media):hover,
+        body.comfy-sidebar-overlay-active > div:is([style*="position: fixed"], [style*="position:fixed"]) [style*="border-radius:50%"]:not(img):not(video):not(.comfy-sidebar-comparison-handle):not(.comfy-sidebar-comparison-slider):not(.comfy-sidebar-comparison-media):hover,
         .comfy-sidebar-comparison-overlay button[style*="50%"]:hover,
         div[class*="sidebar-overlay"] button[style*="50%"]:hover {
             color: #ffffff !important;
@@ -732,10 +806,10 @@ export function injectStyles() {
             background: var(--primary, var(--p-primary-color, #ea580c)) !important;
         }
 
-        body.comfy-sidebar-overlay-active [style*="50%"] svg,
-        body.comfy-sidebar-overlay-active [style*="50%"] i,
-        body.comfy-sidebar-overlay-active [style*="50%"] line,
-        body.comfy-sidebar-overlay-active [style*="50%"] path {
+        body.comfy-sidebar-overlay-active > div:is([style*="position: fixed"], [style*="position:fixed"]) [style*="50%"] svg,
+        body.comfy-sidebar-overlay-active > div:is([style*="position: fixed"], [style*="position:fixed"]) [style*="50%"] i,
+        body.comfy-sidebar-overlay-active > div:is([style*="position: fixed"], [style*="position:fixed"]) [style*="50%"] line,
+        body.comfy-sidebar-overlay-active > div:is([style*="position: fixed"], [style*="position:fixed"]) [style*="50%"] path {
             stroke: currentColor !important;
             color: inherit !important;
         }
@@ -956,6 +1030,19 @@ export function injectStyles() {
         @keyframes comfy-sidebar-spin {
             from { transform: rotate(0deg); }
             to { transform: rotate(360deg); }
+        }
+
+        /* Spinning ring around a round overlay button (e.g. the close button) while work is running */
+        .comfy-sidebar-busy::after {
+            content: "";
+            position: absolute;
+            inset: -6px;
+            border-radius: 50%;
+            border: 2px solid transparent;
+            border-top-color: var(--primary, var(--p-primary-color, #38bdf8));
+            border-right-color: color-mix(in srgb, var(--primary, var(--p-primary-color, #38bdf8)) 35%, transparent);
+            animation: comfy-sidebar-spin 0.9s linear infinite;
+            pointer-events: none;
         }
 
         /* Runtime Preview Dock in Properties Panel */

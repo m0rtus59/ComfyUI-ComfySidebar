@@ -1,3 +1,6 @@
+import { api } from "/scripts/api.js";
+import { fetchComfy } from "../core/apiFetch.js";
+import { app } from "/scripts/app.js";
 import { getSetting, setSetting } from "../core/settings.js";
 import { SettingIds } from "../core/constants.js";
 import { askTrashFallback } from "./deleteFallbackDialog.js";
@@ -6,7 +9,7 @@ import { t } from "../core/i18n.js";
 
 export async function copyImageToClipboard(src) {
     try {
-        const res = await fetch(src);
+        const res = await fetchComfy(src);
         let blob = await res.blob();
         if (blob.type !== "image/png") {
             const img = new Image();
@@ -34,7 +37,7 @@ export async function openFileOrFolder(img) {
     if (!img) return;
 
     try {
-        const res = await fetch("/comfy-sidebar/open-folder", {
+        const res = await api.fetchApi("/comfy-sidebar/open-folder", {
             method: "POST",
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify({
@@ -56,6 +59,154 @@ export async function openFileOrFolder(img) {
     a.remove();
 }
 
+const CLEAN_IMAGE_EXTENSIONS = /\.(png|jpe?g|webp|gif)$/i;
+// Video and audio are remuxed with ffmpeg on the server, so they depend on it being installed.
+const CLEAN_MEDIA_EXTENSIONS = /\.(mp4|webm|mov|mkv|flac|mp3|ogg|wav|m4a)$/i;
+
+let ffmpegAvailable = null; // unknown until the server answers; assumed available meanwhile
+api.fetchApi("/comfy-sidebar/capabilities")
+    .then(res => (res.ok ? res.json() : null))
+    .then(data => { if (data) ffmpegAvailable = !!data.ffmpeg; })
+    .catch(() => {});
+
+/** True for real files on disk in a format whose metadata the server can strip. */
+export function canDownloadClean(asset) {
+    if (!asset || !asset.filename) return false;
+    if (typeof asset.url === "string" && asset.url.startsWith("blob:")) return false;
+    if (CLEAN_IMAGE_EXTENSIONS.test(asset.filename)) return true;
+    return CLEAN_MEDIA_EXTENSIONS.test(asset.filename) && ffmpegAvailable !== false;
+}
+
+/** Downloads the file with its embedded metadata (prompt, workflow, EXIF...) removed. */
+export async function downloadCleanFile(asset) {
+    if (!canDownloadClean(asset)) return false;
+    try {
+        const res = await api.fetchApi("/comfy-sidebar/download-clean", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+                filename: asset.filename,
+                subfolder: asset.subfolder || "",
+                type: asset.type || "output"
+            })
+        });
+        if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error || res.statusText);
+        const blob = await res.blob();
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement("a");
+        a.href = url;
+        a.download = res.headers.get("X-Clean-Filename")
+            || asset.filename.replace(/(\.[^.]+)$/, "_clean$1");
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        setTimeout(() => URL.revokeObjectURL(url), 1500);
+        return true;
+    } catch (err) {
+        console.error("Comfy Sidebar: Failed to download file without metadata", err);
+        showNotification(t("Could not download the file without metadata."), "error", t("Download Without Metadata"));
+        return false;
+    }
+}
+
+/**
+ * Ctrl-mode card action: download without metadata. `getAsset` is called on click so
+ * cards that switch between images always act on the one currently shown.
+ * Hidden by CSS outside Ctrl mode (see styles.js); callers toggle `display` per asset.
+ */
+export function createCleanDownloadButton(getAsset) {
+    const btn = document.createElement("span");
+    btn.className = "pi pi-download comfy-sidebar-card-action-btn comfy-sidebar-btn-clean";
+    btn.title = t("Download Without Metadata");
+    const label = document.createElement("span");
+    label.className = "comfy-sidebar-clean-label";
+    label.textContent = t("No Meta");
+    btn.appendChild(label);
+    btn.onclick = async (ev) => {
+        ev.stopPropagation();
+        if (btn._busy) return;
+        btn._busy = true;
+        btn.style.opacity = "0.5";
+        try {
+            await downloadCleanFile(getAsset());
+        } finally {
+            btn._busy = false;
+            btn.style.opacity = "";
+        }
+    };
+    return btn;
+}
+
+/** Shows/hides a clean-download button for the given asset (inline !important beats the CSS rules). */
+export function syncCleanDownloadButton(btn, asset) {
+    if (!btn) return;
+    if (canDownloadClean(asset)) btn.style.removeProperty("display");
+    else btn.style.setProperty("display", "none", "important");
+}
+
+/** Files ComfyUI can read an embedded workflow from (images, video and audio it saved). */
+export function canOpenAsWorkflow(asset) {
+    if (!asset || !asset.filename) return false;
+    if (typeof asset.url === "string" && asset.url.startsWith("blob:")) return false;
+    return /\.(png|webp|mp4|webm|mov|flac|mp3|ogg)$/i.test(asset.filename);
+}
+
+/**
+ * Loads a generated image into ComfyUI exactly as if it had been dropped on the canvas
+ * (a PNG with an embedded workflow opens in its own workflow tab).
+ */
+export async function openAssetAsWorkflow(asset) {
+    if (!asset || !asset.filename) return false;
+    try {
+        const src = `/view?filename=${encodeURIComponent(asset.filename)}&type=${asset.type || "output"}&subfolder=${encodeURIComponent(asset.subfolder || "")}`;
+        const res = await fetchComfy(src);
+        if (!res.ok) return false;
+        const blob = await res.blob();
+        const file = new File([blob], asset.filename, { type: blob.type });
+        if (app.handleFile) await app.handleFile(file);
+        else if (app.canvas?.handleDropItem) app.canvas.handleDropItem({ getAsFile: () => file });
+        else return false;
+        return true;
+    } catch (err) {
+        console.error("Comfy Sidebar: Failed to open image as workflow", err);
+        return false;
+    }
+}
+
+/**
+ * The text-carrying nodes upstream of a PNG's image, in workflow order (first inputs first):
+ * [{ node, title, texts: [{ name, text }] }]. `executedNodes` (ids that actually ran for this
+ * image, when known) lets the server leave out workflow branches that were skipped.
+ */
+export async function fetchImagePrompt(asset, executedNodes = null) {
+    const empty = { nodes: [], found: false, pruned: false, samplers: 0 };
+    if (!asset || !asset.filename) return empty;
+    try {
+        const body = {
+            filename: asset.filename,
+            subfolder: asset.subfolder || "",
+            type: asset.type || "output"
+        };
+        if (Array.isArray(executedNodes) && executedNodes.length) body.executed = executedNodes;
+        const res = await api.fetchApi("/comfy-sidebar/image-prompt", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(body)
+        });
+        if (!res.ok) return { ...empty, error: true };
+        const data = await res.json();
+        return {
+            nodes: Array.isArray(data.nodes) ? data.nodes : [],
+            found: !!data.found,
+            pruned: !!data.pruned,
+            samplers: Number(data.samplers) || 0
+        };
+    } catch (err) {
+        console.error("Comfy Sidebar: Failed to read image prompt", err);
+        return { ...empty, error: true };
+    }
+}
+
 /**
  * Deletes a generated file on the server.
  * Resolves to "trashed" / "deleted" on success, "missing" if the file was already gone,
@@ -73,7 +224,7 @@ export async function deleteFileOnServer(fileItem, { suppressDialog = false, end
         let res;
         let data = {};
         try {
-            res = await fetch(endpoint, {
+            res = await fetchComfy(endpoint, {
                 method: "POST",
                 headers: { "Content-Type": "application/json" },
                 body: JSON.stringify({
@@ -171,7 +322,7 @@ export async function deleteFilesWithFeedback(files, title = "Delete Files") {
 export async function moveTempImageToOutput(fileItem) {
     if (!fileItem || !fileItem.filename || fileItem.type !== "temp") return null;
     try {
-        const res = await fetch("/comfy-sidebar/move-temp-to-output", {
+        const res = await api.fetchApi("/comfy-sidebar/move-temp-to-output", {
             method: "POST",
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify({

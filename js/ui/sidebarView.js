@@ -8,7 +8,7 @@ import { updateSidebarBadge, centerAndSelectCanvasNode } from "../comfy/adapter.
 import { matchesFilter, getRunOutputs, isImageFormat, animateCardRemoval, getScrollContainer, calculateGridColumns, setupSpotlightTracker, attachDeleteConfirmation } from "../utils/utils.js";
 import { getSetting } from "../core/settings.js";
 import { renderCardImages } from "./mediaPreview.js";
-import { deleteFilesWithFeedback, moveTempImageToOutput, updateMovedImageReferences, removeImageFromNodeOutputs, copyImageToClipboard, findNodeIdForImage } from "./mediaActions.js";
+import { createCleanDownloadButton, syncCleanDownloadButton, deleteFilesWithFeedback, moveTempImageToOutput, updateMovedImageReferences, removeImageFromNodeOutputs, copyImageToClipboard, findNodeIdForImage } from "./mediaActions.js";
 import { toggleIgnoreActiveNode } from "../comfy/nodes.js";
 import { showNotification } from "../utils/nodeRenumber.js";
 import { clearTemporaryCards, countTemporaryCards } from "./clearTemporary.js";
@@ -639,7 +639,11 @@ export function renderSidebar() {
                         }
                     });
 
-                    hoverPanel.append(btnImg, btnMove, btnDel);
+                    const btnClean = createCleanDownloadButton(() => img);
+
+                    syncCleanDownloadButton(btnClean, img);
+
+                    hoverPanel.append(btnImg, btnClean, btnMove, btnDel);
 
                     const leftHoverPanel = document.createElement("div");
                     leftHoverPanel.className = "comfy-sidebar-left-hover-panel";
@@ -921,7 +925,11 @@ export function renderSidebar() {
                             }
                         });
 
-                        hoverPanel.append(btnImg, btnMove, btnDel);
+                        const btnClean = createCleanDownloadButton(() => img);
+
+                        syncCleanDownloadButton(btnClean, img);
+
+                        hoverPanel.append(btnImg, btnClean, btnMove, btnDel);
 
                         const leftHoverPanel = document.createElement("div");
                         leftHoverPanel.className = "comfy-sidebar-left-hover-panel";

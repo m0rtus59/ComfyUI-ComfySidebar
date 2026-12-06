@@ -1,10 +1,13 @@
+import { api } from "/scripts/api.js";
+import { fetchComfy } from "../core/apiFetch.js";
 import { app } from "/scripts/app.js";
 import { store } from "../core/store.js";
+import { openAssetAsWorkflow } from "../ui/mediaActions.js";
 
 async function promoteOrUploadToInput(imageObj) {
     // 1. Try server-side promotion first (no browser RAM/re-upload overhead)
     try {
-        const promoteRes = await fetch("/comfy-sidebar/promote-output", {
+        const promoteRes = await api.fetchApi("/comfy-sidebar/promote-output", {
             method: "POST",
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify(imageObj)
@@ -18,7 +21,7 @@ async function promoteOrUploadToInput(imageObj) {
     // 2. Fallback to browser blob pipeline if backend promotion endpoint is unavailable
     const src = `/view?filename=${encodeURIComponent(imageObj.filename)}&type=${imageObj.type || 'output'}&subfolder=${encodeURIComponent(imageObj.subfolder || '')}`;
     try {
-        const response = await fetch(src);
+        const response = await fetchComfy(src);
         if (!response.ok) return null;
         const blob = await response.blob();
         const file = new File([blob], imageObj.filename || "dropped_file", { type: blob.type });
@@ -26,7 +29,7 @@ async function promoteOrUploadToInput(imageObj) {
         formData.append("image", file);
         formData.append("overwrite", "true");
         formData.append("type", "input");
-        const uploadRes = await fetch("/upload/image", { method: "POST", body: formData });
+        const uploadRes = await api.fetchApi("/upload/image", { method: "POST", body: formData });
         if (!uploadRes.ok) return null;
         const uploadData = await uploadRes.json();
         return uploadData.name;
@@ -111,20 +114,12 @@ async function handleMediaDrop(e) {
                     targetWidget.value = newFilename;
                     if (targetWidget.callback) targetWidget.callback(targetWidget.value);
                     targetNode.imgs = null;
-                    app.graph.setDirtyCanvas(true, true);
+                    app.rootGraphOrUndefined?.setDirtyCanvas(true, true);
                     return true;
                 }
             }
         } else {
-            const src = `/view?filename=${encodeURIComponent(filename)}&type=${type}&subfolder=${encodeURIComponent(subfolder)}`;
-            const res = await fetch(src);
-            if (res.ok) {
-                const blob = await res.blob();
-                const file = new File([blob], filename, { type: blob.type });
-                if (app.handleFile) await app.handleFile(file);
-                else if (app.canvas?.handleDropItem) app.canvas.handleDropItem({ getAsFile: () => file });
-                return true;
-            }
+            return await openAssetAsWorkflow({ filename, type, subfolder });
         }
     } catch (err) {
         console.error("Comfy Sidebar: Failed to handle dropped native URL:", err);

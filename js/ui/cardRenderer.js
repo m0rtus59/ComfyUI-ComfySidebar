@@ -1,8 +1,9 @@
+import { fetchComfy } from "../core/apiFetch.js";
 import { PromptStatus } from "../core/constants.js";
 import { t } from "../core/i18n.js";
 import { store } from "../core/store.js";
 import { renderCardImages } from "./mediaPreview.js";
-import { copyImageToClipboard, deleteFilesWithFeedback, moveTempImageToOutput, updateMovedImageReferences, findNodeIdForImage, removeImageFromNodeOutputs } from "./mediaActions.js";
+import { copyImageToClipboard, createCleanDownloadButton, syncCleanDownloadButton, deleteFilesWithFeedback, moveTempImageToOutput, updateMovedImageReferences, findNodeIdForImage, removeImageFromNodeOutputs } from "./mediaActions.js";
 import { centerAndSelectCanvasNode } from "../comfy/adapter.js";
 import { getRunOutputs, extractWorkflowFromPng, isImageFormat, animateCardRemoval, downloadJson, getScrollContainer, attachDeleteConfirmation } from "../utils/utils.js";
 import { showFullscreenPreview } from "../utils/comparison.js";
@@ -119,6 +120,9 @@ export function syncCardButtonVisibility(cardObj, state) {
             cardObj.btnJson.style.setProperty("display", "none", "important");
         }
     }
+
+    // Ctrl-mode action: only offered for the image currently shown, if it is a real file.
+    syncCleanDownloadButton(cardObj.btnClean, currentImg);
 
     if (cardObj.btnDel) {
         cardObj.btnDel.style.removeProperty("display");
@@ -267,7 +271,7 @@ export function syncCardButtonVisibility(cardObj, state) {
                             if (!img.filename || (img.url && img.url.startsWith("blob:"))) continue;
                             const src = img.url ? img.url : `/view?filename=${encodeURIComponent(img.filename)}&type=${img.type || 'output'}&subfolder=${encodeURIComponent(img.subfolder || '')}${randParam}`;
                             checkPromises.push(
-                                fetch(src, { method: "HEAD" })
+                                fetchComfy(src, { method: "HEAD" })
                                     .then(res => {
                                         if (res.status === 404) {
                                             missingImages.push(img);
@@ -355,7 +359,7 @@ export function syncCardButtonVisibility(cardObj, state) {
                         const src = img.url ? img.url : `/view?filename=${encodeURIComponent(img.filename)}&type=${img.type || 'output'}&subfolder=${encodeURIComponent(img.subfolder || '')}${randParam}`;
                         if (!src.startsWith("blob:")) {
                             try {
-                                const res = await fetch(src, { method: "HEAD" });
+                                const res = await fetchComfy(src, { method: "HEAD" });
                                 if (res.status === 404) {
                                     removeImageFromNodeOutputs(liveState.nodeOutputs, img);
                                     anyMissing = true;
@@ -399,7 +403,10 @@ export function syncCardButtonVisibility(cardObj, state) {
 export function updateCardProgressTargeted(cardObj, progress, activeNodeName, showWorkingNode = true, state = null) {
     if (!cardObj) return;
     if (cardObj.progressBar) {
-        cardObj.progressBar.style.width = `${progress}%`;
+        cardObj.progressBar.style.width = `${state?.workflowProgress ?? 0}%`;
+    }
+    if (cardObj.nodeProgressBar) {
+        cardObj.nodeProgressBar.style.width = `${progress}%`;
     }
     if (cardObj.statusText && showWorkingNode) {
         cardObj.statusText.style.display = "block";
@@ -466,14 +473,21 @@ export function getOrCreateCard(state, callbacks = {}) {
 
     const pt = document.createElement("div");
     Object.assign(pt.style, {
-        width: "100%", height: "4px", background: "var(--border, #333)", borderRadius: "2px", marginTop: "8px",
-        overflow: "hidden", display: "none"
+        width: "100%", height: "3px", background: "var(--border, #333)", borderRadius: "2px", marginTop: "8px",
+        overflow: "hidden", display: "none", position: "relative"
     });
     const pb = document.createElement("div");
     Object.assign(pb.style, {
-        width: "0%", height: "100%", background: "var(--primary, var(--p-primary-color, #ea580c))", transition: "width 0.1s linear"
+        position: "absolute", inset: "0 auto 0 0", width: "0%", height: "100%",
+        background: "var(--primary, var(--p-primary-color, #ea580c))", transition: "width 0.1s linear"
     });
-    pt.appendChild(pb);
+    const npb = document.createElement("div");
+    Object.assign(npb.style, {
+        position: "absolute", inset: "0 auto 0 0", width: "0%", height: "100%",
+        background: "color-mix(in srgb, var(--primary, var(--p-primary-color, #ea580c)) 45%, transparent)",
+        transition: "width 0.1s linear", pointerEvents: "none"
+    });
+    pt.append(pb, npb);
 
     const statusText = document.createElement("div");
     Object.assign(statusText.style, {
@@ -490,6 +504,12 @@ export function getOrCreateCard(state, callbacks = {}) {
     const btnImg = document.createElement("span");
     btnImg.className = "pi pi-image comfy-sidebar-card-action-btn";
     btnImg.title = t("Download Object");
+
+    const btnClean = createCleanDownloadButton(() => {
+        const liveState = store.getPrompt(state.pid) || state;
+        return liveState.images?.[cardObj.currentImageIndex || 0];
+    });
+    btnClean.style.setProperty("display", "none", "important");
 
     const btnCopy = document.createElement("span");
     btnCopy.className = "pi pi-copy comfy-sidebar-card-action-btn";
@@ -531,7 +551,7 @@ export function getOrCreateCard(state, callbacks = {}) {
     leftHoverBtn.className = "pi pi-images comfy-sidebar-card-action-btn";
     leftHoverBtn.title = t("View all intermediate outputs");
 
-    hoverPanel.append(btnImg, btnJson, btnMove, btnDel);
+    hoverPanel.append(btnImg, btnClean, btnJson, btnMove, btnDel);
     leftHoverPanel.append(btnCopy, btnFocus, leftHoverBtn);
 
     // Appending grid FIRST ensures overlays (badges, cancel button) naturally render on top
@@ -546,12 +566,14 @@ export function getOrCreateCard(state, callbacks = {}) {
         placeholder: p,
         progressContainer: pt,
         progressBar: pb,
+        nodeProgressBar: npb,
         cancelBtn: cancelX,
         hoverPanel,
         leftHoverPanel,
         btnFocus,
         leftHoverBtn,
         btnImg,
+        btnClean,
         btnCopy,
         btnJson,
         btnDel,
@@ -750,7 +772,8 @@ export function updateCardDOM(cardObj, state, showPendingSummary = true, showWor
             cardObj.statusText.style.display = "none";
         }
         cardObj.progressContainer.style.display = "block";
-        cardObj.progressBar.style.width = `${state.progress || 0}%`;
+        cardObj.progressBar.style.width = `${state.workflowProgress || 0}%`;
+        if (cardObj.nodeProgressBar) cardObj.nodeProgressBar.style.width = `${state.progress || 0}%`;
     } else {
         cardObj.statusText.style.display = "none";
         cardObj.progressContainer.style.display = "none";

@@ -158,5 +158,18 @@
   "Similarity threshold": "סף הדמיון",
   "images": "תמונות",
   "similarity": "דמיון",
-  "{count} groups · {scanned} PNGs scanned": "{count} קבוצות · נסרקו {scanned} קובצי PNG"
+  "{count} groups · {scanned} PNGs scanned": "{count} קבוצות · נסרקו {scanned} קובצי PNG",
+  "Download Without Metadata": "הורדה ללא מטא-דאטה",
+  "Could not download the file without metadata.": "לא ניתן להוריד את הקובץ ללא מטא-דאטה.",
+  "Open in Workflow Tab": "פתיחה בלשונית תהליך עבודה",
+  "Opened in a workflow tab.": "נפתח בלשונית תהליך עבודה.",
+  "Could not open this image as a workflow.": "לא ניתן לפתוח תמונה זו כתהליך עבודה.",
+  "Show Prompt": "הצג פרומפט",
+  "Hide Prompt": "הסתר פרומפט",
+  "Reading prompt...": "קורא פרומפט...",
+  "No prompt found in this image.": "לא נמצא פרומפט בתמונה זו.",
+  "Could not read the prompt.": "לא ניתן לקרוא את הפרומפט.",
+  "Prompt": "פרומפט",
+  "No run record for this image: branches that were skipped may be listed too.": "אין רישום הרצה לתמונה זו: ייתכן שיוצגו גם ענפים שדולגו.",
+  "No Meta": "ללא מטא"
 }

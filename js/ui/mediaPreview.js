@@ -1,4 +1,4 @@
-import { isImageFormat, isVideoFormat, is3DFormat, isAudioFormat, getFilenameFromUrl, findImagesInOutputs } from "../utils/utils.js";
+import { isImageFormat, isVideoFormat, is3DFormat, isAudioFormat, getFilenameFromUrl, findImagesInOutputs, createCtrlOverlay } from "../utils/utils.js";
 import { openFileOrFolder, removeImageFromNodeOutputs, deleteFileOnServer } from "./mediaActions.js";
 import { stopAllAudioPlayback, isAudioViewerOpen, setCurrentlyPlayingAudio, getCurrentlyPlayingAudio } from "./audioController.js";
 import { showFullscreenPreview } from "../utils/comparison.js";
@@ -479,9 +479,7 @@ export function renderCardImages(cardObj, state, onNavigateBatch) {
 
     let ctrlOverlay = wrapper.querySelector(".comfy-sidebar-ctrl-overlay");
     if (!ctrlOverlay) {
-        ctrlOverlay = document.createElement("div");
-        ctrlOverlay.className = "comfy-sidebar-ctrl-overlay";
-        ctrlOverlay.innerHTML = `<i class="pi pi-folder-open"></i><span>${t("Open Location")}</span>`;
+        ctrlOverlay = createCtrlOverlay(t("Open Location"));
         wrapper.appendChild(ctrlOverlay);
     }
 

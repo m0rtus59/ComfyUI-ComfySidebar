@@ -158,5 +158,18 @@
   "Similarity threshold": "類似度のしきい値",
   "images": "枚の画像",
   "similarity": "類似度",
-  "{count} groups · {scanned} PNGs scanned": "{count} グループ · {scanned} 件の PNG をスキャン"
+  "{count} groups · {scanned} PNGs scanned": "{count} グループ · {scanned} 件の PNG をスキャン",
+  "Download Without Metadata": "メタデータなしでダウンロード",
+  "Could not download the file without metadata.": "メタデータなしでファイルをダウンロードできませんでした。",
+  "Open in Workflow Tab": "ワークフロータブで開く",
+  "Opened in a workflow tab.": "ワークフロータブで開きました。",
+  "Could not open this image as a workflow.": "この画像をワークフローとして開けませんでした。",
+  "Show Prompt": "プロンプトを表示",
+  "Hide Prompt": "プロンプトを隠す",
+  "Reading prompt...": "プロンプトを読み込み中...",
+  "No prompt found in this image.": "この画像にプロンプトが見つかりません。",
+  "Could not read the prompt.": "プロンプトを読み取れませんでした。",
+  "Prompt": "プロンプト",
+  "No run record for this image: branches that were skipped may be listed too.": "この画像の実行記録がありません。スキップされたブランチも表示される場合があります。",
+  "No Meta": "メタなし"
 }

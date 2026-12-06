@@ -5,13 +5,10 @@ import { syncAllNodeBadges } from "../comfy/nodes.js";
 export function showNotification(message, type = "success", title = null) {
     const summary = title || (type === "error" ? t("Error") : type === "warn" ? t("Warning") : "Comfy Sidebar");
     
-    if (app.extensionManager?.toast?.add) {
-        app.extensionManager.toast.add({
-            severity: type === "error" ? "error" : type === "warn" ? "warn" : "success",
-            summary,
-            detail: message,
-            life: 4000
-        });
+    const nativeToast = app.extensionManager?.toast;
+    const method = type === "error" ? "error" : type === "warn" ? "warning" : "success";
+    if (typeof nativeToast?.[method] === "function") {
+        nativeToast[method](summary, { description: message, duration: 4000 });
         return;
     }
 
@@ -70,8 +67,8 @@ function remapWidgetValue(val, oldToNew) {
 }
 
 function applyIdMappingToGraph(oldToNew) {
-    if (!app.graph) return;
-    const graphData = app.graph.serialize();
+    if (!app.rootGraphOrUndefined) return;
+    const graphData = app.rootGraphOrUndefined.serialize();
     if (!graphData) return;
 
     // 1. Remap node IDs and internal widget references
@@ -138,7 +135,7 @@ function applyIdMappingToGraph(oldToNew) {
     const currentScale = app.canvas?.ds?.scale;
     const currentOffset = app.canvas?.ds?.offset ? [...app.canvas.ds.offset] : null;
 
-    app.graph.configure(graphData);
+    app.rootGraphOrUndefined.configure(graphData);
 
     if (app.canvas?.ds && currentScale != null && currentOffset != null) {
         app.canvas.ds.scale = currentScale;
@@ -146,10 +143,10 @@ function applyIdMappingToGraph(oldToNew) {
         app.canvas.ds.offset[1] = currentOffset[1];
     }
 
-    if (typeof app.graph.afterChange === "function") {
-        app.graph.afterChange();
+    if (typeof app.rootGraphOrUndefined.afterChange === "function") {
+        app.rootGraphOrUndefined.afterChange();
     }
-    app.graph.setDirtyCanvas(true, true);
+    app.rootGraphOrUndefined.setDirtyCanvas(true, true);
     if (app.canvas?.draw) {
         app.canvas.draw(true, true);
     }
@@ -157,7 +154,7 @@ function applyIdMappingToGraph(oldToNew) {
 }
 
 export async function renumberNodesTopologically() {
-    if (!app.graph || !app.graph._nodes || app.graph._nodes.length === 0) {
+    if (!app.rootGraphOrUndefined || !app.rootGraphOrUndefined._nodes || app.rootGraphOrUndefined._nodes.length === 0) {
         showNotification(t("No nodes found on canvas to renumber."), "warn");
         return;
     }
@@ -169,12 +166,12 @@ export async function renumberNodesTopologically() {
 
     try {
         // Compute LiteGraph's topological execution order
-        if (typeof app.graph.computeExecutionOrder === "function") {
-            app.graph.computeExecutionOrder(false);
+        if (typeof app.rootGraphOrUndefined.computeExecutionOrder === "function") {
+            app.rootGraphOrUndefined.computeExecutionOrder(false);
         }
 
         // Sort nodes by order (lowest executes first; highest executes last)
-        const sortedNodes = [...app.graph._nodes].sort((a, b) => {
+        const sortedNodes = [...app.rootGraphOrUndefined._nodes].sort((a, b) => {
             const orderA = typeof a.order === "number" ? a.order : Infinity;
             const orderB = typeof b.order === "number" ? b.order : Infinity;
             if (orderA !== orderB) return orderA - orderB;
@@ -210,7 +207,7 @@ export async function renumberNodesTopologically() {
 }
 
 export async function setManualNodeId(targetNode = null) {
-    if (!app.graph) return;
+    if (!app.rootGraphOrUndefined) return;
     const rawSelected = app.canvas?.selected_nodes;
     const selectedList = rawSelected instanceof Map || rawSelected instanceof Set
         ? Array.from(rawSelected.values())
@@ -233,7 +230,7 @@ export async function setManualNodeId(targetNode = null) {
     if (String(newIdNum) === String(currentId)) return;
 
     try {
-        const existingNode = app.graph.getNodeById ? (app.graph.getNodeById(newIdNum) || app.graph.getNodeById(String(newIdNum))) : null;
+        const existingNode = app.rootGraphOrUndefined.getNodeById ? (app.rootGraphOrUndefined.getNodeById(newIdNum) || app.rootGraphOrUndefined.getNodeById(String(newIdNum))) : null;
         if (existingNode && existingNode !== node) {
             const confirmSwap = confirm(t("Node ID #{id} is already used by \"{name}\". Swap their IDs?", { id: newIdNum, name: existingNode.title || existingNode.type }));
             if (!confirmSwap) return;
@@ -261,7 +258,7 @@ export async function setManualNodeId(targetNode = null) {
 
         applyIdMappingToGraph(oldToNew);
 
-        const updatedNode = app.graph.getNodeById ? (app.graph.getNodeById(newId) || app.graph.getNodeById(String(newId))) : null;
+        const updatedNode = app.rootGraphOrUndefined.getNodeById ? (app.rootGraphOrUndefined.getNodeById(newId) || app.rootGraphOrUndefined.getNodeById(String(newId))) : null;
         if (updatedNode && app.canvas?.selectNode) {
             app.canvas.selectNode(updatedNode);
         }

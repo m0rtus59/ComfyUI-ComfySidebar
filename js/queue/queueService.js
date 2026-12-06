@@ -1,20 +1,38 @@
 import { api } from "/scripts/api.js";
-import { app } from "/scripts/app.js";
 import { store } from "../core/store.js";
 import { PromptStatus, StoreEvents, SettingIds } from "../core/constants.js";
 import { getSetting } from "../core/settings.js";
-import { createPromptState, activatePrompt, finalizePrompt } from "../core/promptState.js";
+import { createPromptState, activatePrompt, finalizePrompt, updateWorkflowProgress } from "../core/promptState.js";
 import { normalizeQueueItem, normalizeHistoryItem } from "./queueNormalizer.js";
 import { findTextsInOutputs, getPrimaryOutputImages, getNodeTitle } from "../utils/utils.js";
 
 function extractNodeTitles(outputs, workflow, promptGraph = null) {
     const titles = {};
-    if (!outputs) return titles;
-    for (const nodeId in outputs) {
-        const title = getNodeTitle(nodeId, workflow, promptGraph);
-        if (title) {
-            titles[nodeId] = title;
+    const nodeIds = new Set(Object.keys(outputs || {}));
+
+    // The executing node often has not produced output yet. Build the title map from
+    // the complete workflow / execution prompt, not just nodes that already have outputs.
+    if (Array.isArray(workflow?.nodes)) {
+        for (const node of workflow.nodes) {
+            if (node?.id !== undefined && node?.id !== null) {
+                nodeIds.add(String(node.id));
+            }
         }
+    }
+    if (promptGraph && typeof promptGraph === "object") {
+        for (const nodeId of Object.keys(promptGraph)) {
+            nodeIds.add(String(nodeId));
+        }
+    }
+
+    for (const nodeId of nodeIds) {
+        // Match the frontend's execution-ID lookup: prompt metadata takes priority
+        // over workflow/canvas IDs, which may refer to a different node in nested runs.
+        const promptNode = promptGraph?.[nodeId];
+        const title = promptNode
+            ? (promptNode._meta?.title || promptNode.class_type || getNodeTitle(nodeId, workflow, promptGraph))
+            : getNodeTitle(nodeId, workflow, promptGraph);
+        if (title) titles[nodeId] = title;
     }
     return titles;
 }
@@ -67,9 +85,25 @@ async function updatePromptSearchTexts(entries) {
     }
 }
 
+// api.getQueue()/api.getHistory() of current ComfyUI frontends return job summaries from the
+// /api/jobs API: no prompt graph, workflow or outputs, and getHistory() is a plain array. The plugin
+// needs those, so it reads the raw endpoints, which the server still serves, like the frontend's own
+// execution store does for the running prompt.
+async function fetchRawQueue() {
+    const res = await api.fetchApi("/queue");
+    if (!res.ok) throw new Error(`GET /queue ${res.status}`);
+    return res.json();
+}
+
+async function fetchRawHistory(maxItems = 200) {
+    const res = await api.fetchApi(`/history?max_items=${maxItems}`);
+    if (!res.ok) throw new Error(`GET /history ${res.status}`);
+    return res.json();
+}
+
 export async function syncQueue() {
     try {
-        const q = await api.getQueue();
+        const q = await fetchRawQueue();
         const runningList = q.Running || q.queue_running || [];
         const pendingList = q.Pending || q.queue_pending || [];
 
@@ -86,11 +120,11 @@ export async function syncQueue() {
             store.setActivePromptId(item.pid);
 
             const existing = store.getPrompt(item.pid);
-            const activeWorkflow = item.workflow || (app.graph?.serialize?.() || null);
+            const activeWorkflow = item.workflow || existing?.workflow || null;
 
             if (!existing) {
                 const seq = store.nextSequence();
-                const { images, texts, nodeTitles } = extractPromptOutputs(item.outputs, activeWorkflow);
+                const { images, texts, nodeTitles } = extractPromptOutputs(item.outputs, activeWorkflow, item.promptGraph);
 
                 const newState = createPromptState(item.pid, {
                     status: PromptStatus.ACTIVE,
@@ -98,7 +132,10 @@ export async function syncQueue() {
                     texts,
                     nodeOutputs: item.outputs,
                     nodeTitles,
+                    executionNodes: item.executionNodes,
+                    executionNodeCount: item.executionNodes.length,
                     progress: 0,
+                    workflowProgress: 0,
                     progressText: "Processing...",
                     timestamp: seq,
                     workflow: activeWorkflow,
@@ -106,13 +143,32 @@ export async function syncQueue() {
                 });
                 store.setPrompt(item.pid, newState);
             } else {
-                const titles = extractNodeTitles(item.outputs, activeWorkflow);
+                const titles = extractNodeTitles(item.outputs, activeWorkflow, item.promptGraph);
                 if (existing.status !== PromptStatus.ACTIVE) {
                     activatePrompt(existing, { workflow: activeWorkflow, nodeTitles: titles });
+                    if (item.executionNodes.length > 0) {
+                        existing.executionNodes = item.executionNodes;
+                        existing.executionNodeCount = item.executionNodes.length;
+                    }
                     store.updatePrompt(item.pid, existing);
                 } else {
                     if (!existing.workflow && activeWorkflow) existing.workflow = activeWorkflow;
                     if (Object.keys(titles).length > 0) Object.assign(existing.nodeTitles, titles);
+                    if (item.executionNodes.length > 0) {
+                        existing.executionNodes = item.executionNodes;
+                        existing.executionNodeCount = item.executionNodes.length;
+                        // Nodes may have finished before this queue read arrived (cached ones do at once).
+                        updateWorkflowProgress(existing);
+                    }
+
+                    // The executing event can arrive before queue metadata is available.
+                    // If that happened, replace its temporary "Node #id" label as soon as
+                    // the queue sync resolves the node title.
+                    if (existing.activeNodeId) {
+                        const resolvedTitle = existing.nodeTitles[String(existing.activeNodeId)];
+                        if (resolvedTitle) existing.activeNodeName = resolvedTitle;
+                    }
+
                     store.updatePrompt(item.pid, existing);
                 }
             }
@@ -138,7 +194,9 @@ export async function syncQueue() {
                     queueNumber: number,
                     progressText: `Pending... (#${number})`,
                     timestamp: seq,
-                    workflow: app.graph?.serialize ? app.graph.serialize() : null
+                    workflow: item.workflow || null,
+                    executionNodes: item.executionNodes,
+                    executionNodeCount: item.executionNodes.length
                 });
                 store.setPrompt(item.pid, newState);
             } else if (existing.status === PromptStatus.PENDING) {
@@ -188,7 +246,7 @@ export async function concludeRun(pid, fallbackStatus = PromptStatus.CANCELLED) 
 
     for (let attempt = 0; attempt < 3; attempt++) {
         try {
-            const res = await fetch(`/history/${key}`);
+            const res = await api.fetchApi(`/history/${key}`);
             const hItem = await res.json();
             if (hItem && hItem[key]) {
                 const norm = normalizeHistoryItem(key, hItem[key]);
@@ -233,7 +291,7 @@ export async function concludeRun(pid, fallbackStatus = PromptStatus.CANCELLED) 
 
 export async function initSessionAndHistory() {
     try {
-        const historyData = await api.getHistory();
+        const historyData = await fetchRawHistory();
         if (!historyData) return;
 
         const rawEntries = [];

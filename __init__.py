@@ -11,6 +11,7 @@ from aiohttp import web
 from server import PromptServer
 import folder_paths
 
+from . import image_metadata
 from . import prompt_search
 
 NODE_CLASS_MAPPINGS = {}
@@ -346,7 +347,7 @@ async def locale_file_handler(request):
 
 
 
-def _find_similar_prompts(subfolder, threshold, cancel):
+def _find_similar_prompts(subfolder, threshold, cancel, search=""):
     output_dir = os.path.realpath(folder_paths.get_output_directory())
     target_dir = os.path.realpath(os.path.join(output_dir, subfolder)) if subfolder else output_dir
     if not is_path_safe(output_dir, target_dir):
@@ -363,6 +364,9 @@ def _find_similar_prompts(subfolder, threshold, cancel):
             if filename.startswith(".") or os.path.splitext(filename)[1].lower() != ".png":
                 continue
             path = os.path.join(root, filename)
+            # Same match as the gallery search: filename or prompt text. Only matching images are grouped.
+            if search and search not in filename.lower() and search not in prompt_search.get_prompt_search_text(path):
+                continue
             segments = prompt_search.get_prompt_segments(path)
             if not segments:
                 continue
@@ -398,11 +402,12 @@ async def gallery_similar_prompts_handler(request):
         except (TypeError, ValueError):
             threshold = 0.55
         threshold = min(0.9, max(0.25, threshold))
+        search = request.query.get("search", "").strip().lower()
         cancel = threading.Event()
         loop = asyncio.get_running_loop()
         try:
             status, payload = await loop.run_in_executor(
-                None, _find_similar_prompts, subfolder, threshold, cancel
+                None, _find_similar_prompts, subfolder, threshold, cancel, search
             )
         except asyncio.CancelledError:
             cancel.set()
@@ -474,6 +479,139 @@ async def open_folder_handler(request):
 
         open_file_in_os(target_path)
         return web.json_response({"success": True, "path": target_path})
+    except Exception as e:
+        return web.json_response({"error": str(e)}, status=400)
+
+
+# --------------------------------------------------------------------------- #
+# Metadata stripping + prompt lookup
+# --------------------------------------------------------------------------- #
+
+_CLEAN_DOWNLOAD_EXTENSIONS = image_metadata.SUPPORTED_EXTENSIONS
+
+
+def _read_file_bytes(path):
+    with open(path, "rb") as f:
+        return f.read()
+
+
+def _resolve_asset_file(data):
+    filename = (data.get("filename") or "").strip()
+    subfolder = (data.get("subfolder") or "").strip()
+    folder_type = (data.get("type") or "output").strip()
+    if not filename:
+        return None
+    path, _ = resolve_existing_path(filename, subfolder, folder_type, strict=True)
+    if not path:
+        path, _ = resolve_existing_path(filename, subfolder, folder_type)
+    return path if path and os.path.isfile(path) else None
+
+
+@PromptServer.instance.routes.get("/comfy-sidebar/capabilities")
+async def capabilities_handler(request):
+    """What this install can do: stripping video/audio metadata needs ffmpeg."""
+    return web.json_response({"ffmpeg": await asyncio.to_thread(image_metadata.find_ffmpeg) is not None})
+
+
+@PromptServer.instance.routes.post("/comfy-sidebar/download-clean")
+async def download_clean_handler(request):
+    """Send a media file with all embedded metadata (prompt, workflow, EXIF, tags, ...) removed."""
+    try:
+        data, error = await _read_json_body(request)
+        if error:
+            return error
+        path = _resolve_asset_file(data)
+        if not path:
+            return web.json_response({"error": "File not found"}, status=404)
+        stem, extension = os.path.splitext(os.path.basename(path))
+        if extension.lower() not in _CLEAN_DOWNLOAD_EXTENSIONS:
+            return web.json_response({"error": "Unsupported file type"}, status=415)
+
+        if extension.lower() in image_metadata.MEDIA_EXTENSIONS:
+            ffmpeg = image_metadata.find_ffmpeg()
+            if not ffmpeg:
+                return web.json_response({"error": "ffmpeg not found"}, status=501)
+
+            def work():
+                return image_metadata.strip_media_metadata(path, extension, ffmpeg)
+        else:
+            def work():
+                return image_metadata.strip_image_metadata(_read_file_bytes(path), extension)
+
+        try:
+            cleaned = await asyncio.to_thread(work)
+        except ValueError as e:
+            return web.json_response({"error": str(e)}, status=422)
+
+        download_name = f"{stem}_clean{extension.lower()}"
+        return web.Response(
+            body=cleaned,
+            content_type="application/octet-stream",
+            headers={"X-Clean-Filename": download_name, "Cache-Control": "no-store"},
+        )
+    except Exception as e:
+        return web.json_response({"error": str(e)}, status=400)
+
+
+def _history_run_texts(filename, subfolder, folder_type):
+    """What nodes produced while running the job that saved this file, from ComfyUI's history.
+
+    Display nodes (text/markdown viewers) show text, such as an LLM's reply, that is generated
+    while the job runs and so is not stored in the PNG. History is kept in memory, so this covers
+    images made since the server started.
+    """
+    try:
+        queue = PromptServer.instance.prompt_queue
+        items = list(queue.get_history().items())
+    except Exception:
+        return {}
+    outputs = prompt_search.find_history_outputs(items, filename, subfolder, folder_type)
+    return prompt_search.extract_history_texts(outputs) if outputs else {}
+
+
+def _read_image_prompts(path, executed, run_texts=None):
+    """(nodes, pruned, samplers) for a PNG, or None when it has no `prompt` chunk."""
+    with open(path, "rb") as f:
+        prompt = prompt_search.read_png_prompt(f)
+    if prompt is None:
+        return None
+    return prompt_search.extract_effective_prompts(prompt, os.path.basename(path), executed, run_texts)
+
+
+@PromptServer.instance.routes.post("/comfy-sidebar/image-prompt")
+async def image_prompt_handler(request):
+    """Return the prompt text that fed the sampler(s) which produced a PNG.
+
+    Optional `executed`: node ids that actually ran for this image (from the live run),
+    used to leave out branches the workflow contains but never executed.
+    """
+    try:
+        data, error = await _read_json_body(request)
+        if error:
+            return error
+        path = _resolve_asset_file(data)
+        if not path:
+            return web.json_response({"error": "File not found"}, status=404)
+        if not path.lower().endswith(".png"):
+            return web.json_response({"nodes": [], "found": False, "pruned": False, "samplers": 0})
+
+        executed = data.get("executed")
+        if not isinstance(executed, list):
+            executed = None
+        elif len(executed) > 20000:
+            executed = executed[:20000]
+
+        run_texts = _history_run_texts(
+            os.path.basename(path), (data.get("subfolder") or "").strip(), (data.get("type") or "output").strip()
+        )
+        try:
+            result = await asyncio.to_thread(_read_image_prompts, path, executed, run_texts)
+        except Exception:
+            result = None  # corrupt / non-ComfyUI PNG: same "no prompt" outcome as search
+        if result is None:
+            return web.json_response({"nodes": [], "found": False, "pruned": False, "samplers": 0})
+        nodes, pruned, samplers = result
+        return web.json_response({"nodes": nodes, "found": True, "pruned": pruned, "samplers": samplers})
     except Exception as e:
         return web.json_response({"error": str(e)}, status=400)
 

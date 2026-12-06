@@ -158,5 +158,18 @@
   "Similarity threshold": "Benzerlik eşiği",
   "images": "görsel",
   "similarity": "benzerlik",
-  "{count} groups · {scanned} PNGs scanned": "{count} grup · {scanned} PNG tarandı"
+  "{count} groups · {scanned} PNGs scanned": "{count} grup · {scanned} PNG tarandı",
+  "Download Without Metadata": "Meta verileri olmadan indir",
+  "Could not download the file without metadata.": "Dosya meta verileri olmadan indirilemedi.",
+  "Open in Workflow Tab": "İş akışı sekmesinde aç",
+  "Opened in a workflow tab.": "İş akışı sekmesinde açıldı.",
+  "Could not open this image as a workflow.": "Bu görsel iş akışı olarak açılamadı.",
+  "Show Prompt": "Prompt’u göster",
+  "Hide Prompt": "Prompt’u gizle",
+  "Reading prompt...": "Prompt okunuyor...",
+  "No prompt found in this image.": "Bu görselde prompt bulunamadı.",
+  "Could not read the prompt.": "Prompt okunamadı.",
+  "Prompt": "Prompt",
+  "No run record for this image: branches that were skipped may be listed too.": "Bu görsel için çalıştırma kaydı yok: atlanan dallar da listelenmiş olabilir.",
+  "No Meta": "Metasız"
 }

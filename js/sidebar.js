@@ -1,3 +1,4 @@
+import { api } from "/scripts/api.js";
 import { app } from "/scripts/app.js";
 import { SettingIds } from "./core/constants.js";
 import { injectStyles } from "./utils/styles.js";
@@ -23,7 +24,7 @@ import { getSetting, setSetting } from "./core/settings.js";
 // registering the extension so the badge is part of its initial registration.
 let aboutPageBadges = [];
 try {
-    const response = await fetch("/comfy-sidebar/version", { cache: "no-store" });
+    const response = await api.fetchApi("/comfy-sidebar/version", { cache: "no-store" });
     if (response.ok) {
         const { version, commit } = await response.json();
         if (version && version !== "unknown") {
