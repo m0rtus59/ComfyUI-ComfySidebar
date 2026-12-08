@@ -83,6 +83,20 @@ export class SidebarOverlay {
         window.addEventListener("resize", this.updateOverlayBounds);
         this.cleanupFns.push(() => window.removeEventListener("resize", this.updateOverlayBounds));
 
+        // Sticky top bars can change their viewport position while a nested workspace scrolls.
+        // Recheck the bounds once per frame, including scrolls from nested containers.
+        let scrollUpdateScheduled = false;
+        const onScroll = () => {
+            if (scrollUpdateScheduled || this.destroyed) return;
+            scrollUpdateScheduled = true;
+            requestAnimationFrame(() => {
+                scrollUpdateScheduled = false;
+                this.updateOverlayBounds();
+            });
+        };
+        window.addEventListener("scroll", onScroll, { capture: true, passive: true });
+        this.cleanupFns.push(() => window.removeEventListener("scroll", onScroll, true));
+
         // Live observer for opening/closing panels or layout changes
         if (window.MutationObserver) {
             let updateScheduled = false;
@@ -149,12 +163,20 @@ export class SidebarOverlay {
         const midX = winW / 2;
 
         try {
-            // Dynamically detect any top header/tab bar docked to the top of the screen
+            // Detect the application top bar without mistaking scrolling workflow content
+            // (for example a Vue workspace/tab header) for the viewport header. Only fixed or
+            // sticky bars outside the graph canvas can reserve space above the overlay.
             const potentialTopBars = document.querySelectorAll("header, .comfyui-header, .comfyui-menu, .comfy-menu, [class*='tab-bar'], [class*='workflow-tab'], [class*='workspace-tab'], [class*='header']");
             for (const bar of potentialTopBars) {
-                // Ignore our own sliding gallery/queue header (it animates via translateY)
+                // Ignore our own sliding gallery/queue header (it animates via translateY).
                 if (bar.closest(".comfy-sidebar-sticky-header-group, .comfy-sidebar-header-root")) continue;
-                // Must be an element sitting at the top of the viewport
+                // Workflow headers can scroll underneath the viewport top in Vue mode. They
+                // must never move the overlay's top edge or create a dead strip above it.
+                if (bar.closest("#graph-canvas-container, .graph-canvas-container")) continue;
+                const position = window.getComputedStyle(bar).position;
+                if (position !== "fixed" && position !== "sticky") continue;
+
+                // Only count a bar actually docked to the top of the viewport.
                 const r = bar.getBoundingClientRect();
                 if (r.top <= 2 && r.bottom > 20 && r.bottom < 120 && r.width > 200) {
                     topOffset = Math.max(topOffset, Math.round(r.bottom));
