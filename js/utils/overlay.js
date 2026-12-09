@@ -163,20 +163,25 @@ export class SidebarOverlay {
         const midX = winW / 2;
 
         try {
-            // Detect the application top bar without mistaking scrolling workflow content
-            // (for example a Vue workspace/tab header) for the viewport header. Only fixed or
-            // sticky bars outside the graph canvas can reserve space above the overlay.
+            // Vue's workspace layout exposes the actual top chrome as a dedicated
+            // grid row. Use its boundary directly: unlike workflow tabs inside the graph
+            // canvas, this row must always remain uncovered by the preview overlay.
+            const appTop = document.getElementById("comfyui-body-top");
+            if (appTop) {
+                const r = appTop.getBoundingClientRect();
+                if (r.top <= 2 && r.bottom > 0 && r.width > 200) {
+                    topOffset = Math.max(topOffset, Math.round(r.bottom));
+                }
+            }
+
+            // Legacy frontend fallback. Ignore headers belonging to the scrolling graph
+            // canvas, but don't require fixed/sticky positioning: the legacy top menu can
+            // be laid out in normal flow.
             const potentialTopBars = document.querySelectorAll("header, .comfyui-header, .comfyui-menu, .comfy-menu, [class*='tab-bar'], [class*='workflow-tab'], [class*='workspace-tab'], [class*='header']");
             for (const bar of potentialTopBars) {
-                // Ignore our own sliding gallery/queue header (it animates via translateY).
                 if (bar.closest(".comfy-sidebar-sticky-header-group, .comfy-sidebar-header-root")) continue;
-                // Workflow headers can scroll underneath the viewport top in Vue mode. They
-                // must never move the overlay's top edge or create a dead strip above it.
                 if (bar.closest("#graph-canvas-container, .graph-canvas-container")) continue;
-                const position = window.getComputedStyle(bar).position;
-                if (position !== "fixed" && position !== "sticky") continue;
 
-                // Only count a bar actually docked to the top of the viewport.
                 const r = bar.getBoundingClientRect();
                 if (r.top <= 2 && r.bottom > 20 && r.bottom < 120 && r.width > 200) {
                     topOffset = Math.max(topOffset, Math.round(r.bottom));
