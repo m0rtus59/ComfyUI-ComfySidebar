@@ -83,6 +83,20 @@ export class SidebarOverlay {
         window.addEventListener("resize", this.updateOverlayBounds);
         this.cleanupFns.push(() => window.removeEventListener("resize", this.updateOverlayBounds));
 
+        // Sticky top bars can change their viewport position while a nested workspace scrolls.
+        // Recheck the bounds once per frame, including scrolls from nested containers.
+        let scrollUpdateScheduled = false;
+        const onScroll = () => {
+            if (scrollUpdateScheduled || this.destroyed) return;
+            scrollUpdateScheduled = true;
+            requestAnimationFrame(() => {
+                scrollUpdateScheduled = false;
+                this.updateOverlayBounds();
+            });
+        };
+        window.addEventListener("scroll", onScroll, { capture: true, passive: true });
+        this.cleanupFns.push(() => window.removeEventListener("scroll", onScroll, true));
+
         // Live observer for opening/closing panels or layout changes
         if (window.MutationObserver) {
             let updateScheduled = false;
@@ -149,12 +163,39 @@ export class SidebarOverlay {
         const midX = winW / 2;
 
         try {
-            // Dynamically detect any top header/tab bar docked to the top of the screen
+            // Vue's workspace layout exposes the actual top chrome as a dedicated
+            // grid row. Use its boundary directly: unlike workflow tabs inside the graph
+            // canvas, this row must always remain uncovered by the preview overlay.
+            const appTop = document.getElementById("comfyui-body-top");
+            if (appTop) {
+                const r = appTop.getBoundingClientRect();
+                if (r.top <= 2 && r.bottom > 0 && r.width > 200) {
+                    topOffset = Math.max(topOffset, Math.round(r.bottom));
+                }
+            }
+
+            // Vue renders the workflow tabs in GraphCanvas' splitter overlay, not
+            // inside #comfyui-body-top. This is the actual top chrome row and lives
+            // inside .graph-canvas-container, so measure it explicitly before applying
+            // the legacy header scan below.
+            const vueTopbar = document.querySelector(
+                '[data-testid="topbar-workflow-tabs"], [data-testid="topbar-project-switcher"]'
+            );
+            if (vueTopbar) {
+                const r = vueTopbar.getBoundingClientRect();
+                if (r.top <= 2 && r.bottom > 0 && r.width > 200) {
+                    topOffset = Math.max(topOffset, Math.ceil(r.bottom));
+                }
+            }
+
+            // Legacy frontend fallback. Ignore unrelated headers belonging to the
+            // scrolling graph canvas, but don't require fixed/sticky positioning:
+            // the legacy top menu can be laid out in normal flow.
             const potentialTopBars = document.querySelectorAll("header, .comfyui-header, .comfyui-menu, .comfy-menu, [class*='tab-bar'], [class*='workflow-tab'], [class*='workspace-tab'], [class*='header']");
             for (const bar of potentialTopBars) {
-                // Ignore our own sliding gallery/queue header (it animates via translateY)
                 if (bar.closest(".comfy-sidebar-sticky-header-group, .comfy-sidebar-header-root")) continue;
-                // Must be an element sitting at the top of the viewport
+                if (bar.closest("#graph-canvas-container, .graph-canvas-container")) continue;
+
                 const r = bar.getBoundingClientRect();
                 if (r.top <= 2 && r.bottom > 20 && r.bottom < 120 && r.width > 200) {
                     topOffset = Math.max(topOffset, Math.round(r.bottom));
