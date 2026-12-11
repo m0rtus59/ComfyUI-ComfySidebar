@@ -4,8 +4,9 @@ import { t } from "../core/i18n.js";
 import { store } from "../core/store.js";
 import { renderCardImages } from "./mediaPreview.js";
 import { copyImageToClipboard, createCleanDownloadButton, syncCleanDownloadButton, deleteFilesWithFeedback, moveTempImageToOutput, updateMovedImageReferences, findNodeIdForImage, removeImageFromNodeOutputs } from "./mediaActions.js";
+import { runUndoableDelete, undoMessage } from "./undoableDelete.js";
 import { centerAndSelectCanvasNode } from "../comfy/adapter.js";
-import { getRunOutputs, extractWorkflowFromPng, isImageFormat, animateCardRemoval, downloadJson, getScrollContainer, attachDeleteConfirmation, viewPath } from "../utils/utils.js";
+import { getRunOutputs, extractWorkflowFromPng, isImageFormat, downloadJson, getScrollContainer, attachDeleteConfirmation, viewPath } from "../utils/utils.js";
 import { showFullscreenPreview } from "../utils/comparison.js";
 import { stopAllAudioPlayback } from "./audioController.js";
 import { deleteHistoryItem, cancelPendingTask, interruptActive } from "../queue/queueService.js";
@@ -620,10 +621,10 @@ export function getOrCreateCard(state, callbacks = {}) {
         idleTitle: () => cardObj.canDeleteFromDisk ? t("Delete Card (Hold Ctrl to delete file from disk)") : t("Delete Card"),
         confirmTitle: t("Click again to confirm removing card"),
         confirmDiskTitle: t("Ctrl+Click again to delete file from DISK / TRASH"),
-        onConfirm: async (shouldDeleteFromDisk) => {
+        onConfirm: (shouldDeleteFromDisk) => {
+            const filesToDelete = [];
             if (shouldDeleteFromDisk) {
                 const liveState = store.getPrompt(state.pid) || state;
-                const filesToDelete = [];
                 const seen = new Set();
                 const addFile = (item) => {
                     if (item && item.filename) {
@@ -638,14 +639,17 @@ export function getOrCreateCard(state, callbacks = {}) {
                 (liveState.images || []).forEach(addFile);
                 const allOutputs = getRunOutputs(liveState.nodeOutputs, liveState.workflow);
                 allOutputs.forEach(out => (out.images || []).forEach(addFile));
-
-                // Delete first, animate afterwards: if a file can't be deleted (for example the user
-                // cancelled the Recycle Bin dialog) the card must stay.
-                if (!(await deleteFilesWithFeedback(filesToDelete))) return;
             }
 
-            animateCardRemoval(card, () => {
-                deleteHistoryItem(state.pid);
+            // Hide now, delete when the Undo countdown ends. If a file can't be deleted (for example
+            // the user cancelled the Recycle Bin dialog) the card is shown again.
+            runUndoableDelete({
+                elements: card,
+                message: filesToDelete.length ? undoMessage(filesToDelete.length, { disk: true }) : undoMessage(1),
+                commit: async () => {
+                    if (filesToDelete.length && !(await deleteFilesWithFeedback(filesToDelete))) return false;
+                    deleteHistoryItem(state.pid);
+                }
             });
         }
     });

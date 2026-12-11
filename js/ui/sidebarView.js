@@ -5,10 +5,11 @@ import { t } from "../core/i18n.js";
 import { getOrCreateCard, updateCardDOM, resetAllCardHoverStates, cardPool } from "./cardRenderer.js";
 import { clearCancelledOrFailed, clearAllHistory, cancelAllPending } from "../queue/queueService.js";
 import { updateSidebarBadge, centerAndSelectCanvasNode } from "../comfy/adapter.js";
-import { matchesFilter, getRunOutputs, isImageFormat, animateCardRemoval, getScrollContainer, calculateGridColumns, setupSpotlightTracker, attachDeleteConfirmation, viewPath } from "../utils/utils.js";
+import { matchesFilter, getRunOutputs, isImageFormat, getScrollContainer, calculateGridColumns, setupSpotlightTracker, attachDeleteConfirmation, viewPath } from "../utils/utils.js";
 import { getSetting } from "../core/settings.js";
 import { renderCardImages } from "./mediaPreview.js";
 import { createCleanDownloadButton, syncCleanDownloadButton, deleteFilesWithFeedback, moveTempImageToOutput, updateMovedImageReferences, removeImageFromNodeOutputs, copyImageToClipboard, findNodeIdForImage } from "./mediaActions.js";
+import { runUndoableDelete, undoMessage } from "./undoableDelete.js";
 import { toggleIgnoreActiveNode } from "../comfy/nodes.js";
 import { showNotification } from "../utils/notify.js";
 import { clearTemporaryCards, countTemporaryCards } from "./clearTemporary.js";
@@ -595,14 +596,13 @@ export function renderSidebar() {
                         idleTitle: t("Remove from batch (Hold Ctrl to delete file from disk)"),
                         confirmTitle: t("Click again to confirm removing from batch"),
                         confirmDiskTitle: t("Ctrl+Click again to delete file from DISK / TRASH"),
-                        onConfirm: async (shouldDeleteFromDisk) => {
-                            // Delete first: if the file can't be deleted (e.g. the Recycle Bin dialog was
-                            // cancelled) the card has to stay.
-                            if (shouldDeleteFromDisk && img && img.filename) {
-                                if (!(await deleteFilesWithFeedback([img], t("Delete File")))) return;
-                            }
+                        onConfirm: (shouldDeleteFromDisk) => {
+                            const disk = !!(shouldDeleteFromDisk && img && img.filename);
+                            // Hide now, do the real work when the Undo countdown ends. If the file can't be
+                            // deleted (e.g. the Recycle Bin dialog was cancelled) the card comes back.
+                            runUndoableDelete({ elements: card, message: undoMessage(1, { disk }), commit: async () => {
+                                if (disk && !(await deleteFilesWithFeedback([img], t("Delete File")))) return false;
 
-                            animateCardRemoval(card, async () => {
                                 const pid = batchInfo.parentPromptId || batchInfo.pid;
                                 const state = store.getPrompt(pid);
                                 const imgIdx = batchInfo.images.indexOf(img);
@@ -635,7 +635,7 @@ export function renderSidebar() {
                                 }
 
                                 renderSidebar();
-                            });
+                            } });
                         }
                     });
 
@@ -901,12 +901,11 @@ export function renderSidebar() {
                             idleTitle: t("Delete node output (Hold Ctrl to delete file from disk)"),
                             confirmTitle: t("Click again to confirm removing output"),
                             confirmDiskTitle: t("Ctrl+Click again to delete this node's files from DISK / TRASH"),
-                            onConfirm: async (shouldDeleteFromDisk) => {
-                                if (shouldDeleteFromDisk && out.images) {
-                                    if (!(await deleteFilesWithFeedback(out.images))) return;
-                                }
+                            onConfirm: (shouldDeleteFromDisk) => {
+                                const files = shouldDeleteFromDisk && out.images ? out.images : [];
+                                runUndoableDelete({ elements: card, message: undoMessage(files.length || 1, { disk: files.length > 0 }), commit: async () => {
+                                    if (files.length && !(await deleteFilesWithFeedback(files))) return false;
 
-                                animateCardRemoval(card, async () => {
                                     if (st.nodeOutputs && st.nodeOutputs[out.nodeId]) {
                                         delete st.nodeOutputs[out.nodeId];
                                     }
@@ -921,7 +920,7 @@ export function renderSidebar() {
 
                                     store.updatePrompt(st.pid, st);
                                     renderSidebar();
-                                });
+                                } });
                             }
                         });
 

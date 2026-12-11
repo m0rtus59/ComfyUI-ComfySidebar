@@ -2,7 +2,8 @@ import { api } from "/scripts/api.js";
 import { SettingIds, PromptStatus } from "../core/constants.js";
 import { t } from "../core/i18n.js";
 import { deleteFileOnServer, openFileOrFolder, copyImageToClipboard, createCleanDownloadButton, syncCleanDownloadButton } from "./mediaActions.js";
-import { extractWorkflowFromPng, isImageFormat, animateCardRemoval, getScrollContainer, calculateGridColumns, downloadJson, setupSpotlightTracker, attachDeleteConfirmation, createCtrlOverlay } from "../utils/utils.js";
+import { runUndoableDelete, undoMessage } from "./undoableDelete.js";
+import { extractWorkflowFromPng, isImageFormat, getScrollContainer, calculateGridColumns, downloadJson, setupSpotlightTracker, attachDeleteConfirmation, createCtrlOverlay } from "../utils/utils.js";
 import { getSetting } from "../core/settings.js";
 import { renderCardImages } from "./mediaPreview.js";
 import { showNotification } from "../utils/notify.js";
@@ -347,23 +348,25 @@ function createFileCard(file) {
         idleTitle: t("Delete file (Hold Ctrl to delete file from disk)"),
         confirmTitle: t("Click again to confirm deleting file"),
         confirmDiskTitle: t("Ctrl+Click again to delete file from DISK / TRASH"),
-        onConfirm: async () => {
-            const action = await deleteFileOnServer(fileAsset);
-            if (action) {
-                if (action !== "missing") {
-                    const msg = action === "trashed" ? t("Moved file to Recycle Bin.") : t("Permanently deleted file.");
-                    showNotification(msg, "success", t("Delete File"));
-                }
-                cachedFiles = cachedFiles.filter(f => f.filename !== file.filename || f.subfolder !== file.subfolder);
-                displayedFilesCount = Math.max(0, displayedFilesCount - 1);
-
-                animateCardRemoval(card, () => {
+        onConfirm: () => {
+            runUndoableDelete({
+                elements: card,
+                message: undoMessage(1, { disk: true }),
+                commit: async () => {
+                    const action = await deleteFileOnServer(fileAsset);
+                    if (!action) return false;
+                    if (action !== "missing") {
+                        const msg = action === "trashed" ? t("Moved file to Recycle Bin.") : t("Permanently deleted file.");
+                        showNotification(msg, "success", t("Delete File"));
+                    }
+                    cachedFiles = cachedFiles.filter(f => f.filename !== file.filename || f.subfolder !== file.subfolder);
+                    displayedFilesCount = Math.max(0, displayedFilesCount - 1);
                     card.remove();
                     if (cachedFiles.length === 0) {
                         renderGallery();
                     }
-                });
-            }
+                }
+            });
         }
     });
 

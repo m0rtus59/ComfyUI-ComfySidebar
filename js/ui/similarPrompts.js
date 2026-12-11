@@ -1,6 +1,7 @@
 import { api } from "/scripts/api.js";
 import { t } from "../core/i18n.js";
 import { deleteFileOnServer } from "./mediaActions.js";
+import { runUndoableDelete, undoMessage } from "./undoableDelete.js";
 import { attachDeleteConfirmation, setupSpotlightTracker } from "../utils/utils.js";
 import { showNotification } from "../utils/notify.js";
 import { renderCardImages } from "./mediaPreview.js";
@@ -302,19 +303,26 @@ export async function openSimilarPromptsDialog(currentSubfolder = "") {
                         idleTitle: t("Delete file"),
                         confirmTitle: t("Click again to confirm deleting file"),
                         confirmDiskTitle: t("Ctrl+Click again to delete file from DISK / TRASH"),
-                        onConfirm: async () => {
-                            const action = await deleteFileOnServer({
-                                filename: item.filename,
-                                subfolder: item.subfolder || "",
-                                type: "output"
+                        onConfirm: () => {
+                            runUndoableDelete({
+                                elements: card,
+                                message: undoMessage(1, { disk: true }),
+                                commit: async () => {
+                                    const action = await deleteFileOnServer({
+                                        filename: item.filename,
+                                        subfolder: item.subfolder || "",
+                                        type: "output"
+                                    });
+                                    if (!action) return false;
+                                    if (action !== "missing") {
+                                        showNotification(
+                                            action === "trashed" ? t("Moved file to Recycle Bin.") : t("Permanently deleted file."),
+                                            "success", t("Delete File")
+                                        );
+                                    }
+                                    removeCard(card);
+                                }
                             });
-                            if (action && action !== "missing") {
-                                showNotification(
-                                    action === "trashed" ? t("Moved file to Recycle Bin.") : t("Permanently deleted file."),
-                                    "success", t("Delete File")
-                                );
-                            }
-                            if (action) removeCard(card);
                         }
                     });
                     actions.appendChild(deleteButton);
