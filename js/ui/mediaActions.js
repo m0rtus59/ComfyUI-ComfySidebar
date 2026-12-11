@@ -1,10 +1,11 @@
 import { api } from "/scripts/api.js";
+import { viewPath } from "../utils/utils.js";
 import { fetchComfy } from "../core/apiFetch.js";
 import { app } from "/scripts/app.js";
 import { getSetting, setSetting } from "../core/settings.js";
 import { SettingIds } from "../core/constants.js";
 import { askTrashFallback } from "./deleteFallbackDialog.js";
-import { showNotification } from "../utils/nodeRenumber.js";
+import { showNotification } from "../utils/notify.js";
 import { t } from "../core/i18n.js";
 
 export async function copyImageToClipboard(src) {
@@ -49,7 +50,7 @@ export async function openFileOrFolder(img) {
         if (res.ok) return;
     } catch (e) {}
 
-    const src = img.url || `/view?filename=${encodeURIComponent(img.filename)}&type=${img.type || 'output'}&subfolder=${encodeURIComponent(img.subfolder || '')}`;
+    const src = img.url || `${viewPath(img)}`;
     const a = document.createElement("a");
     a.href = src;
     a.target = "_blank";
@@ -158,7 +159,7 @@ export function canOpenAsWorkflow(asset) {
 export async function openAssetAsWorkflow(asset) {
     if (!asset || !asset.filename) return false;
     try {
-        const src = `/view?filename=${encodeURIComponent(asset.filename)}&type=${asset.type || "output"}&subfolder=${encodeURIComponent(asset.subfolder || "")}`;
+        const src = `${viewPath(asset)}`;
         const res = await fetchComfy(src);
         if (!res.ok) return false;
         const blob = await res.blob();

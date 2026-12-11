@@ -1,4 +1,4 @@
-import { isVideoFormat, is3DFormat, isAudioFormat, getFilenameFromUrl, isImageFormat, findImagesInOutputs, attachDeleteConfirmation } from "./utils.js";
+import { isVideoFormat, is3DFormat, isAudioFormat, getFilenameFromUrl, isImageFormat, findImagesInOutputs, attachDeleteConfirmation, viewPath } from "./utils.js";
 import { create3DViewer } from "./viewer3d.js";
 import { createTextReader } from "./text_reader.js";
 import { stopAllAudioPlayback } from "../ui/audioController.js";
@@ -8,7 +8,7 @@ import { PromptStatus, StoreEvents } from "../core/constants.js";
 import { t } from "../core/i18n.js";
 import { deleteFileOnServer, removeImageFromNodeOutputs, canOpenAsWorkflow, openAssetAsWorkflow } from "../ui/mediaActions.js";
 import { createPromptPanel, canShowPrompt } from "../ui/previewPromptPanel.js";
-import { showNotification } from "./nodeRenumber.js";
+import { showNotification } from "./notify.js";
 
 let activeComparisonViewer = null;
 let isRuntimePreviewActive = false;
@@ -106,7 +106,7 @@ export function focusRuntimePreviewTarget() {
                 img && isImageFormat(img.filename || img.url) &&
                 all.findIndex(other => other && (other.filename || other.url) === (img.filename || img.url)) === index
             );
-            const previewUrls = previewImages.map(img => img.url || `/view?filename=${encodeURIComponent(img.filename)}&type=${img.type || "output"}&subfolder=${encodeURIComponent(img.subfolder || "")}${activePrompt.pid ? "&rand=" + encodeURIComponent(activePrompt.pid) : ""}`);
+            const previewUrls = previewImages.map(img => img.url || `${viewPath(img)}${activePrompt.pid ? "&rand=" + encodeURIComponent(activePrompt.pid) : ""}`);
             const startIndex = previewImages.findIndex(img => img.url === previewSrc || img.filename === activePrompt.images?.[0]?.filename);
             showFullscreenPreview(previewUrls.length ? previewUrls : [previewSrc || ""], false, activePrompt.pid, Math.max(0, startIndex), {
                 assets: previewImages,
@@ -123,7 +123,7 @@ export function focusRuntimePreviewTarget() {
             const firstImg = latest.images && latest.images.length > 0 ? latest.images[0] : null;
             const randParam = latest.pid ? `&rand=${encodeURIComponent(latest.pid)}` : "";
             const src = latest._previewBlobUrl || 
-                (firstImg ? (firstImg.url || `/view?filename=${encodeURIComponent(firstImg.filename)}&type=${firstImg.type || 'output'}&subfolder=${encodeURIComponent(firstImg.subfolder || '')}${randParam}`) : "");
+                (firstImg ? (firstImg.url || `${viewPath(firstImg)}${randParam}`) : "");
             const promptImages = [
                 ...(latest.images || []),
                 ...(latest.nodeOutputs ? findImagesInOutputs(latest.nodeOutputs, latest.workflow) : [])
@@ -132,7 +132,7 @@ export function focusRuntimePreviewTarget() {
                 img && isImageFormat(img.filename || img.url) &&
                 all.findIndex(other => other && (other.filename || other.url) === (img.filename || img.url)) === index
             );
-            const previewUrls = previewImages.map(img => img.url || `/view?filename=${encodeURIComponent(img.filename)}&type=${img.type || "output"}&subfolder=${encodeURIComponent(img.subfolder || "")}${randParam}`);
+            const previewUrls = previewImages.map(img => img.url || `${viewPath(img)}${randParam}`);
             showFullscreenPreview(previewUrls.length ? previewUrls : [src || ""], false, latest.pid, 0, {
                 assets: previewImages,
                 onDelete: asset => deletePromptPreviewAsset(latest, asset)
@@ -1153,7 +1153,7 @@ function createComparisonViewer(baseSrc, onDestroy = () => {}, navigationItems =
             if (nextAssets.length) {
                 const currentSrc = navItems[navIndex];
                 const nextItems = nextAssets.map(asset => asset.url ||
-                    (window.location.origin + `/view?filename=${encodeURIComponent(asset.filename)}&type=${asset.type || "output"}&subfolder=${encodeURIComponent(asset.subfolder || "")}&rand=${encodeURIComponent(pid)}`));
+                    (window.location.origin + `${viewPath(asset)}&rand=${encodeURIComponent(pid)}`));
                 const currentIndex = nextItems.indexOf(currentSrc);
                 navAssets = nextAssets;
                 navItems = nextItems;

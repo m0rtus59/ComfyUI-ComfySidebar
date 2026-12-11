@@ -4,6 +4,11 @@ import { t } from "../core/i18n.js";
 
 const FILE_EXT_REGEX = /\.(safetensors|ckpt|pt|pth|bin|latent|onnx|engine|gguf|lora|zip|tar|gz|7z|json|csv|parquet|txt|yaml|yml|xml|pdf|blend|fbx|obj|glb|gltf|stl|ply|splat|spz|ksplat|png|jpg|jpeg|webp|gif|bmp|tiff|svg|mp4|webm|wav|mp3|ogg|flac|m4a|aac|opus)$/i;
 
+/** Relative `/view` URL of a ComfyUI output file. Callers append their own cache-busting suffix. */
+export function viewPath(file) {
+    return `/view?filename=${encodeURIComponent(file.filename)}&type=${file.type || "output"}&subfolder=${encodeURIComponent(file.subfolder || "")}`;
+}
+
 export function getFilenameFromUrl(url) {
     if (!url) return "";
     if (typeof url === "object") {

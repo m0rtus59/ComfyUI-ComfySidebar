@@ -3,7 +3,7 @@ import { PromptStatus } from "../core/constants.js";
 import { t } from "../core/i18n.js";
 import { removeHistoryItems } from "../queue/queueService.js";
 import { createDeleteTally, deleteFilesIntoTally, notifyDeleteTally } from "./mediaActions.js";
-import { showNotification } from "../utils/nodeRenumber.js";
+import { showNotification } from "../utils/notify.js";
 import { sweepMissingCards } from "../queue/missingFiles.js";
 import { revalidateIntermediateResults } from "./cardRenderer.js";
 

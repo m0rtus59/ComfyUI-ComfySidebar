@@ -5,12 +5,12 @@ import { t } from "../core/i18n.js";
 import { getOrCreateCard, updateCardDOM, resetAllCardHoverStates, cardPool } from "./cardRenderer.js";
 import { clearCancelledOrFailed, clearAllHistory, cancelAllPending } from "../queue/queueService.js";
 import { updateSidebarBadge, centerAndSelectCanvasNode } from "../comfy/adapter.js";
-import { matchesFilter, getRunOutputs, isImageFormat, animateCardRemoval, getScrollContainer, calculateGridColumns, setupSpotlightTracker, attachDeleteConfirmation } from "../utils/utils.js";
+import { matchesFilter, getRunOutputs, isImageFormat, animateCardRemoval, getScrollContainer, calculateGridColumns, setupSpotlightTracker, attachDeleteConfirmation, viewPath } from "../utils/utils.js";
 import { getSetting } from "../core/settings.js";
 import { renderCardImages } from "./mediaPreview.js";
 import { createCleanDownloadButton, syncCleanDownloadButton, deleteFilesWithFeedback, moveTempImageToOutput, updateMovedImageReferences, removeImageFromNodeOutputs, copyImageToClipboard, findNodeIdForImage } from "./mediaActions.js";
 import { toggleIgnoreActiveNode } from "../comfy/nodes.js";
-import { showNotification } from "../utils/nodeRenumber.js";
+import { showNotification } from "../utils/notify.js";
 import { clearTemporaryCards, countTemporaryCards } from "./clearTemporary.js";
 
 let scrollToTopBtnEl = null;
@@ -570,7 +570,7 @@ export function renderSidebar() {
                     btnImg.onclick = (ev) => {
                         ev.stopPropagation();
                         const a = document.createElement("a");
-                        a.href = img.url ? img.url : `/view?filename=${encodeURIComponent(img.filename)}&type=${img.type || 'output'}&subfolder=${encodeURIComponent(img.subfolder || '')}`;
+                        a.href = img.url ? img.url : `${viewPath(img)}`;
                         a.download = img.filename || "output";
                         a.click();
                     };
@@ -661,7 +661,7 @@ export function renderSidebar() {
                     } else {
                         btnCopy.onclick = async (ev) => {
                             ev.stopPropagation();
-                            const src = img.url ? img.url : `/view?filename=${encodeURIComponent(img.filename)}&type=${img.type || 'output'}&subfolder=${encodeURIComponent(img.subfolder || '')}`;
+                            const src = img.url ? img.url : `${viewPath(img)}`;
                             const success = await copyImageToClipboard(src);
                             if (success) {
                                 btnCopy.className = "pi pi-check comfy-sidebar-card-action-btn";
@@ -876,7 +876,7 @@ export function renderSidebar() {
                             ev.stopPropagation();
                             out.images.forEach(img => {
                                 const a = document.createElement("a");
-                                a.href = img.url ? img.url : `/view?filename=${encodeURIComponent(img.filename)}&type=${img.type || 'output'}&subfolder=${encodeURIComponent(img.subfolder || '')}`;
+                                a.href = img.url ? img.url : `${viewPath(img)}`;
                                 a.download = img.filename || "output";
                                 a.click();
                             });
@@ -948,7 +948,7 @@ export function renderSidebar() {
                         } else {
                             btnCopy.onclick = async (ev) => {
                                 ev.stopPropagation();
-                                const src = firstImg.url ? firstImg.url : `/view?filename=${encodeURIComponent(firstImg.filename)}&type=${firstImg.type || 'output'}&subfolder=${encodeURIComponent(firstImg.subfolder || '')}`;
+                                const src = firstImg.url ? firstImg.url : `${viewPath(firstImg)}`;
                                 const success = await copyImageToClipboard(src);
                                 if (success) {
                                     btnCopy.className = "pi pi-check comfy-sidebar-card-action-btn";

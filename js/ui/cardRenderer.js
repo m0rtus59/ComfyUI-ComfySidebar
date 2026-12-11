@@ -5,11 +5,11 @@ import { store } from "../core/store.js";
 import { renderCardImages } from "./mediaPreview.js";
 import { copyImageToClipboard, createCleanDownloadButton, syncCleanDownloadButton, deleteFilesWithFeedback, moveTempImageToOutput, updateMovedImageReferences, findNodeIdForImage, removeImageFromNodeOutputs } from "./mediaActions.js";
 import { centerAndSelectCanvasNode } from "../comfy/adapter.js";
-import { getRunOutputs, extractWorkflowFromPng, isImageFormat, animateCardRemoval, downloadJson, getScrollContainer, attachDeleteConfirmation } from "../utils/utils.js";
+import { getRunOutputs, extractWorkflowFromPng, isImageFormat, animateCardRemoval, downloadJson, getScrollContainer, attachDeleteConfirmation, viewPath } from "../utils/utils.js";
 import { showFullscreenPreview } from "../utils/comparison.js";
 import { stopAllAudioPlayback } from "./audioController.js";
 import { deleteHistoryItem, cancelPendingTask, interruptActive } from "../queue/queueService.js";
-import { showNotification } from "../utils/nodeRenumber.js";
+import { showNotification } from "../utils/notify.js";
 
 export const cardPool = new Map();
 
@@ -65,7 +65,7 @@ export function syncCardButtonVisibility(cardObj, state) {
                 ev.stopPropagation();
                 state.images.forEach(img => {
                     const a = document.createElement("a");
-                    a.href = img.url ? img.url : `/view?filename=${encodeURIComponent(img.filename)}&type=${img.type || 'output'}&subfolder=${encodeURIComponent(img.subfolder || '')}${randParam}`;
+                    a.href = img.url ? img.url : `${viewPath(img)}${randParam}`;
                     a.download = img.filename || "output";
                     a.click();
                 });
@@ -82,7 +82,7 @@ export function syncCardButtonVisibility(cardObj, state) {
             cardObj.btnCopy.style.display = "inline-flex";
             cardObj.btnCopy.onclick = async (ev) => {
                 ev.stopPropagation();
-                const src = currentImg.url ? currentImg.url : `/view?filename=${encodeURIComponent(currentImg.filename)}&type=${currentImg.type || 'output'}&subfolder=${encodeURIComponent(currentImg.subfolder || '')}${randParam}`;
+                const src = currentImg.url ? currentImg.url : `${viewPath(currentImg)}${randParam}`;
                 const success = await copyImageToClipboard(src);
                 if (success) {
                     cardObj.btnCopy.className = "pi pi-check comfy-sidebar-card-action-btn";
@@ -106,7 +106,7 @@ export function syncCardButtonVisibility(cardObj, state) {
                 ev.stopPropagation();
                 let wf = state.workflow;
                 if (!wf && currentImg) {
-                    const src = currentImg.url ? currentImg.url : `/view?filename=${encodeURIComponent(currentImg.filename)}&type=${currentImg.type || 'output'}&subfolder=${encodeURIComponent(currentImg.subfolder || '')}${randParam}`;
+                    const src = currentImg.url ? currentImg.url : `${viewPath(currentImg)}${randParam}`;
                     wf = await extractWorkflowFromPng(src);
                     if (wf) state.workflow = wf;
                 }
@@ -173,7 +173,7 @@ export function syncCardButtonVisibility(cardObj, state) {
                     const currentMedia = cardObj.grid.querySelector(".comfy-sidebar-media-wrapper > img");
                     const movedImage = liveState.images?.[selectedIndex];
                     const nextSrc = movedImage
-                        ? (movedImage.url || (window.location.origin + `/view?filename=${encodeURIComponent(movedImage.filename)}&type=${movedImage.type || "output"}&subfolder=${encodeURIComponent(movedImage.subfolder || "")}${liveState.pid ? `&rand=${encodeURIComponent(liveState.pid)}` : ""}`))
+                        ? (movedImage.url || (window.location.origin + `${viewPath(movedImage)}${liveState.pid ? `&rand=${encodeURIComponent(liveState.pid)}` : ""}`))
                         : null;
                     const refreshPreview = () => {
                         renderCardImages(cardObj, liveState, (st) => {
@@ -269,7 +269,7 @@ export function syncCardButtonVisibility(cardObj, state) {
                     for (const out of distinctOutputs) {
                         for (const img of out.images) {
                             if (!img.filename || (img.url && img.url.startsWith("blob:"))) continue;
-                            const src = img.url ? img.url : `/view?filename=${encodeURIComponent(img.filename)}&type=${img.type || 'output'}&subfolder=${encodeURIComponent(img.subfolder || '')}${randParam}`;
+                            const src = img.url ? img.url : `${viewPath(img)}${randParam}`;
                             checkPromises.push(
                                 fetchComfy(src, { method: "HEAD" })
                                     .then(res => {
@@ -356,7 +356,7 @@ export function syncCardButtonVisibility(cardObj, state) {
                 for (const out of curDistinct) {
                     for (const img of out.images) {
                         if (primSigs.has(`${img.subfolder || ""}/${img.filename}`)) continue;
-                        const src = img.url ? img.url : `/view?filename=${encodeURIComponent(img.filename)}&type=${img.type || 'output'}&subfolder=${encodeURIComponent(img.subfolder || '')}${randParam}`;
+                        const src = img.url ? img.url : `${viewPath(img)}${randParam}`;
                         if (!src.startsWith("blob:")) {
                             try {
                                 const res = await fetchComfy(src, { method: "HEAD" });
@@ -417,7 +417,7 @@ export function updateCardProgressTargeted(cardObj, progress, activeNodeName, sh
     if (state && state.images && state.images.length > 0) {
         const firstImg = state.images[0];
         const randParam = state?.pid ? `&rand=${encodeURIComponent(state.pid)}` : "";
-        const previewUrl = firstImg.url || (firstImg.filename ? `/view?filename=${encodeURIComponent(firstImg.filename)}&type=${firstImg.type || 'output'}&subfolder=${encodeURIComponent(firstImg.subfolder || '')}${randParam}` : null);
+        const previewUrl = firstImg.url || (firstImg.filename ? `${viewPath(firstImg)}${randParam}` : null);
         if (previewUrl && cardObj.firstImgElement && cardObj.firstImgElement.tagName === "IMG") {
             const currentSrc = cardObj.firstImgElement.getAttribute("src") || cardObj.firstImgElement.src;
             if (currentSrc !== previewUrl && !cardObj.firstImgElement.src.endsWith(previewUrl)) {

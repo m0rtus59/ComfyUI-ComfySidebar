@@ -2,7 +2,7 @@ import { api } from "/scripts/api.js";
 import { t } from "../core/i18n.js";
 import { deleteFileOnServer } from "./mediaActions.js";
 import { attachDeleteConfirmation, setupSpotlightTracker } from "../utils/utils.js";
-import { showNotification } from "../utils/nodeRenumber.js";
+import { showNotification } from "../utils/notify.js";
 import { renderCardImages } from "./mediaPreview.js";
 import { SidebarOverlay } from "../utils/overlay.js";
 
