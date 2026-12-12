@@ -72,6 +72,7 @@ async function updatePromptSearchTexts(entries) {
         try {
             const response = await api.fetchApi("/comfy-sidebar/queue/prompt-search", {
                 method: "POST",
+                headers: { "Content-Type": "application/json" },
                 body: JSON.stringify({ prompts: prompts.map(({ pid, promptGraph }) => ({ pid, prompt: promptGraph })) })
             });
             if (!response.ok) throw new Error(`HTTP ${response.status}`);

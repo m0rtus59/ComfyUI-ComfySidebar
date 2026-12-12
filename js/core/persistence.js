@@ -1,6 +1,8 @@
 import { PromptStatus } from "./constants.js";
 
 const STORAGE_KEY = "comfy_sidebar_prompt_states";
+// About 2 MB at most in any browser (strings count as UTF-16), leaving room for ComfyUI's drafts.
+const MAX_STORED_CHARS = 1_000_000;
 
 export const PersistenceAdapter = {
     load() {
@@ -62,14 +64,33 @@ export const PersistenceAdapter = {
 
             serializable.sort((a, b) => a.timestamp - b.timestamp);
 
+            // localStorage is shared with ComfyUI's own workflow drafts (about 5 MB per origin). Filling it
+            // to the brim made the frontend fail with "Failed to save workflow draft", so the sidebar keeps
+            // to a budget instead of only reacting once the quota is already exhausted.
+            const sizes = serializable.map(item => JSON.stringify(item).length);
+            let total = sizes.reduce((sum, n) => sum + n, 0);
+            while (serializable.length > 0 && total > MAX_STORED_CHARS) {
+                // Shed workflows first, oldest card first, and only drop whole cards when none are left.
+                const idx = serializable.findIndex(item => item.workflow);
+                if (idx >= 0) {
+                    serializable[idx].workflow = null;
+                    const newSize = JSON.stringify(serializable[idx]).length;
+                    total -= sizes[idx] - newSize;
+                    sizes[idx] = newSize;
+                } else {
+                    total -= sizes[0];
+                    serializable.shift();
+                    sizes.shift();
+                }
+            }
+
             while (serializable.length > 0) {
                 try {
                     localStorage.setItem(STORAGE_KEY, JSON.stringify(serializable));
                     break;
                 } catch (e) {
                     if (e.name === "QuotaExceededError" || e.code === 22 || e.code === 1014) {
-                        // Storage is full. First shed workflows, oldest card first, and only drop
-                        // whole cards once there is no workflow left to shed.
+                        // Storage is full anyway (other data in it): same order, one step at a time.
                         const withWorkflow = serializable.find(item => item.workflow);
                         if (withWorkflow) withWorkflow.workflow = null;
                         else serializable.shift();
