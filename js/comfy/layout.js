@@ -483,31 +483,52 @@ function syncAvatarVisibility() {
     }
 }
 
-function updateSidebarTabsVisibility() {
-    const sidebar = document.querySelector('.comfyui-sidebar, .comfy-sidebar, .sidebar, [class*="sidebar-nav"], [class*="sidebar"]');
-    if (!sidebar) return;
+// Selectors of the sidebar tab buttons, relative to the toolbar (<nav data-testid="side-toolbar">).
+// The tab buttons carry data-testid="<tab id>-tab-button"; the Templates button has only a class.
+const SIDEBAR_TAB_SELECTORS = {
+    "Assets": ['[data-testid="assets-tab-button"]'],
+    "Nodes": ['[data-testid="node-library-tab-button"]'],
+    "Models": ['[data-testid="model-library-tab-button"]'],
+    "Workflows": ['[data-testid="workflows-tab-button"]'],
+    "Apps": ['[data-testid="apps-tab-button"]'],
+    "Templates": ['[data-testid="templates-tab-button"]', 'div:has(> .templates-tab-button)']
+};
 
-    const tabSelectors = {
-        "Assets": '[data-testid="assets-tab-button"], [class*="comfy--image-ai-edit"]',
-        "Nodes": '[data-testid="node-library-tab-button"], [class*="comfy--node"]',
-        "Models": '[data-testid="model-library-tab-button"], [class*="comfy--ai-model"]',
-        "Workflows": '[data-testid="workflows-tab-button"], [class*="comfy--workflow"], [class*="workflow"]',
-        "Apps": '[data-testid="apps-tab-button"], [class*="lucide--panels-top-left"]',
-        "Templates": '[data-testid="templates-tab-button"], [class*="comfy--template"]'
-    };
-
-    Object.entries(tabSelectors).forEach(([tab, selector]) => {
-        const shouldHide = getSetting(`Comfy Sidebar.Hide Junk.${tab}`, false);
-        const target = sidebar.querySelector(selector);
-        if (target) {
-            const tabBtn = target.closest('.comfyui-sidebar-tab, button, [role="tab"], li, a, .comfyui-sidebar-item') || target;
-            if (shouldHide) {
-                if (tabBtn.style.display !== "none") tabBtn.style.setProperty("display", "none", "important");
-            } else {
-                if (tabBtn.style.display === "none") tabBtn.style.removeProperty("display");
-            }
+/**
+ * Hides the sidebar tabs chosen in the settings with one <style> rule. Unlike styling the elements,
+ * a rule keeps working when Vue re-creates a button, and it doesn't depend on finding the toolbar
+ * through a broad [class*="sidebar"] query (which could match a different element once the Queue
+ * panel is mounted, so toggles only took effect after a reload).
+ */
+export function syncHiddenSidebarTabs() {
+    const STYLE_TABS_ID = "comfy-sidebar-hide-tabs";
+    const selectors = [];
+    Object.entries(SIDEBAR_TAB_SELECTORS).forEach(([tab, list]) => {
+        if (getSetting(`Comfy Sidebar.Hide Junk.${tab}`, false)) {
+            list.forEach(sel => selectors.push(`[data-testid="side-toolbar"] ${sel}`));
         }
     });
+
+    let styleEl = document.getElementById(STYLE_TABS_ID);
+    if (selectors.length === 0) {
+        if (styleEl) styleEl.remove();
+        return;
+    }
+    if (!styleEl) {
+        styleEl = document.createElement("style");
+        styleEl.id = STYLE_TABS_ID;
+        document.head.appendChild(styleEl);
+    }
+    // One rule per selector: a selector the browser can't parse must not drop the others.
+    const css = selectors.map(sel => `${sel} { display: none !important; }`).join("\n");
+    if (styleEl.textContent !== css) styleEl.textContent = css;
+}
+
+function updateSidebarTabsVisibility() {
+    syncHiddenSidebarTabs();
+
+    const sidebar = document.querySelector('[data-testid="side-toolbar"]');
+    if (!sidebar) return;
 
     const hideStockHistory = (
         getSetting(SettingIds.OVERRIDE_STOCK_HISTORY) ??
