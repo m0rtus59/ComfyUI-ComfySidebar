@@ -925,9 +925,11 @@ export function renderSidebar() {
                             }
                         });
 
-                        const btnClean = createCleanDownloadButton(() => img);
-
-                        syncCleanDownloadButton(btnClean, img);
+                        // `img` doesn't exist in this scope (it threw a ReferenceError while the first card was
+                        // built, so the "Outputs of #..." header changed but the list never did). Act on the image
+                        // this card currently shows; renderCardImages() keeps the button's visibility in sync.
+                        const btnClean = createCleanDownloadButton(() => cardObj?._currentImages?.[cardObj.currentImageIndex || 0]);
+                        btnClean.style.setProperty("display", "none", "important");
 
                         hoverPanel.append(btnImg, btnClean, btnMove, btnDel);
 
@@ -981,6 +983,7 @@ export function renderSidebar() {
                             hoverPanel,
                             leftHoverPanel,
                             btnImg,
+                            btnClean,
                             btnCopy,
                             btnFocus,
                             btnDel,
@@ -1032,6 +1035,8 @@ export function renderSidebar() {
                             cardObj.btnMove.onclick = null;
                         }
                     }
+
+                    cardObj._currentImages = out.images;
 
                     if (out.images && out.images.length > 0) {
                         cardObj.placeholder.style.display = "none";
