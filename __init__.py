@@ -648,10 +648,19 @@ async def delete_file_handler(request):
         if not target_file or not os.path.isfile(target_file) or not is_path_safe(root, target_file):
             return web.json_response({"error": "File not found or outside output directory"}, status=404)
 
-        # Never fall back to a permanent delete on our own: the user asked for the Recycle Bin.
+        # Never fall back to a permanent delete on our own for output files: the user asked for the Recycle Bin.
         # When the trash can't be used we report it (409) so the UI can offer to turn on
         # direct deletion or help fix send2trash, instead of silently destroying the file.
-        permanent = data.get("permanent") is True
+        # Files in ComfyUI's temp folder are always deleted permanently: ComfyUI wipes that folder itself
+        # on every start and exit, so a Recycle Bin copy would only litter the bin (and a missing send2trash
+        # could never block deleting something that is disposable anyway).
+        in_temp = False
+        try:
+            temp_root = os.path.realpath(folder_paths.get_temp_directory())
+            in_temp = bool(root) and os.path.realpath(root) == temp_root
+        except Exception:
+            pass
+        permanent = data.get("permanent") is True or in_temp
         if permanent:
             os.remove(target_file)
             action = "deleted"
