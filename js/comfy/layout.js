@@ -669,21 +669,21 @@ function syncActiveQueueIndicator(isClassicLayoutEnabled) {
 }
 
 function syncRunOnComfyCloudButton() {
+    const STYLE_CLOUD_ID = "comfy-sidebar-hide-cloud-button";
     const shouldHide = getSetting("Comfy Sidebar.Hide Junk.Run on Comfy Cloud", false);
-    const container = findTopbarContainer();
-    if (!container) return;
-
-    // The cloud action is currently the second compact square button in the
-    // topbar. Keep this scoped to the action bar to avoid matching other UI.
-    const cloudButton = container.querySelector("button.rounded-lg.size-8:nth-of-type(2)");
-    if (!cloudButton) return;
+    let styleEl = document.getElementById(STYLE_CLOUD_ID);
 
     if (shouldHide) {
-        if (cloudButton.style.display !== "none") {
-            cloudButton.style.setProperty("display", "none", "important");
+        if (!styleEl) {
+            styleEl = document.createElement("style");
+            styleEl.id = STYLE_CLOUD_ID;
+            // The frontend marks this button with a stable data-testid. A style rule (instead of
+            // touching the element) keeps working when Vue re-creates the button.
+            styleEl.textContent = '[data-testid="cloud-button"] { display: none !important; }';
+            document.head.appendChild(styleEl);
         }
-    } else if (cloudButton.style.display === "none") {
-        cloudButton.style.removeProperty("display");
+    } else if (styleEl) {
+        styleEl.remove();
     }
 }
 
