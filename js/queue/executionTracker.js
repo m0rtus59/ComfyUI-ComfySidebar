@@ -3,7 +3,7 @@ import { store } from "../core/store.js";
 import { PromptStatus, SettingIds } from "../core/constants.js";
 import { createPromptState, activatePrompt, updatePromptProgress, updateWorkflowProgress } from "../core/promptState.js";
 import { syncQueue, concludeRun, initSessionAndHistory, clearCancelledOrFailed } from "./queueService.js";
-import { findImagesInOutputs, findTextsInOutputs } from "../utils/utils.js";
+import { findImagesInOutputs, findTextsInOutputs, viewPath } from "../utils/utils.js";
 import { updateActiveComparisonPreview, isRuntimePreviewEnabled, focusRuntimePreviewTarget, getActiveComparisonViewer, showFullscreenPreview } from "../utils/comparison.js";
 import { getSetting } from "../core/settings.js";
 
@@ -235,7 +235,7 @@ export function setupExecutionTracker(onTargetedProgressUpdate) {
                 prompt.images = nodeImgs;
                 // If fullscreen is open, smoothly transition to the final saved image
                 const finalImg = nodeImgs[0];
-                const finalSrc = finalImg.url || (window.location.origin + `/view?filename=${encodeURIComponent(finalImg.filename)}&type=${finalImg.type || 'output'}&subfolder=${encodeURIComponent(finalImg.subfolder || '')}&rand=${encodeURIComponent(pid)}`);
+                const finalSrc = finalImg.url || (window.location.origin + `${viewPath(finalImg)}&rand=${encodeURIComponent(pid)}`);
                 updateActiveComparisonPreview(pid, finalSrc);
             }
             const nodeTexts = findTextsInOutputs({ [e.detail.node]: e.detail.output }, prompt.workflow);

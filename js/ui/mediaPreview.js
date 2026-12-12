@@ -1,11 +1,11 @@
-import { isImageFormat, isVideoFormat, is3DFormat, isAudioFormat, getFilenameFromUrl, findImagesInOutputs, createCtrlOverlay } from "../utils/utils.js";
+import { isImageFormat, isVideoFormat, is3DFormat, isAudioFormat, getFilenameFromUrl, findImagesInOutputs, createCtrlOverlay, viewPath } from "../utils/utils.js";
 import { openFileOrFolder, removeImageFromNodeOutputs, deleteFileOnServer } from "./mediaActions.js";
 import { stopAllAudioPlayback, isAudioViewerOpen, setCurrentlyPlayingAudio, getCurrentlyPlayingAudio } from "./audioController.js";
 import { showFullscreenPreview } from "../utils/comparison.js";
 import { store } from "../core/store.js";
 import { handleMissingMedia } from "../queue/missingFiles.js";
 import { t } from "../core/i18n.js";
-import { showNotification } from "../utils/nodeRenumber.js";
+import { showNotification } from "../utils/notify.js";
 
 export function findWorkflowBackgroundThumbnail(state, randParam = "") {
     if (!state) return null;
@@ -21,7 +21,7 @@ export function findWorkflowBackgroundThumbnail(state, randParam = "") {
     }
 
     if (lastImg) {
-        return lastImg.url || (window.location.origin + `/view?filename=${encodeURIComponent(lastImg.filename)}&type=${lastImg.type || 'output'}&subfolder=${encodeURIComponent(lastImg.subfolder || '')}${randParam}`);
+        return lastImg.url || (window.location.origin + `${viewPath(lastImg)}${randParam}`);
     }
     return null;
 }
@@ -30,7 +30,7 @@ export function render3DCardPreview(cardObj, wrapper, src, img, state) {
     if (cardObj.dimEl) cardObj.dimEl.style.display = "none";
     let preview3D = wrapper.querySelector(".comfy-sidebar-3d-wrapper");
     const randParam = state?.pid ? `&rand=${encodeURIComponent(state.pid)}` : "";
-    const fullUrl = img.url ? img.url : window.location.origin + `/view?filename=${encodeURIComponent(img.filename)}&type=${img.type || 'output'}&subfolder=${encodeURIComponent(img.subfolder || '')}${randParam}`;
+    const fullUrl = img.url ? img.url : window.location.origin + `${viewPath(img)}${randParam}`;
     const bgImgSrc = findWorkflowBackgroundThumbnail(state, randParam);
 
     if (!preview3D) {
@@ -114,7 +114,7 @@ export function renderAudioCardPreview(cardObj, wrapper, src, img, state) {
     if (cardObj.dimEl) cardObj.dimEl.style.display = "none";
     let previewAudio = wrapper.querySelector(".comfy-sidebar-audio-wrapper");
     const randParam = state?.pid ? `&rand=${encodeURIComponent(state.pid)}` : "";
-    const fullUrl = img.url ? img.url : window.location.origin + `/view?filename=${encodeURIComponent(img.filename)}&type=${img.type || 'output'}&subfolder=${encodeURIComponent(img.subfolder || '')}${randParam}`;
+    const fullUrl = img.url ? img.url : window.location.origin + `${viewPath(img)}${randParam}`;
     const filename = img.filename || getFilenameFromUrl(src) || "audio.wav";
     const ext = filename.split('.').pop().toUpperCase();
     const bgImgSrc = findWorkflowBackgroundThumbnail(state, randParam);
@@ -324,7 +324,7 @@ export function renderGenericFileCardPreview(cardObj, wrapper, src, img, state) 
     if (playIcon) playIcon.remove();
     let previewFile = wrapper.querySelector(".comfy-sidebar-file-wrapper");
     const randParam = state?.pid ? `&rand=${encodeURIComponent(state.pid)}` : "";
-    const fullUrl = img.url ? img.url : window.location.origin + `/view?filename=${encodeURIComponent(img.filename)}&type=${img.type || 'output'}&subfolder=${encodeURIComponent(img.subfolder || '')}${randParam}`;
+    const fullUrl = img.url ? img.url : window.location.origin + `${viewPath(img)}${randParam}`;
     const filename = img.filename || getFilenameFromUrl(src) || "output_file";
     const ext = (filename.split('.').pop() || "FILE").toUpperCase();
     const folderName = img.subfolder ? `${img.subfolder}/` : (img.type || "output");
@@ -462,7 +462,7 @@ export function renderCardImages(cardObj, state, onNavigateBatch) {
     }
 
     const randParam = state?.pid ? `&rand=${encodeURIComponent(state.pid)}` : "";
-    const src = img.url ? img.url : window.location.origin + `/view?filename=${encodeURIComponent(img.filename)}&type=${img.type || 'output'}&subfolder=${encodeURIComponent(img.subfolder || '')}${randParam}`;
+    const src = img.url ? img.url : window.location.origin + `${viewPath(img)}${randParam}`;
     const isVideo = isVideoFormat(src) || isVideoFormat(img.filename);
     const is3D = is3DFormat(src) || is3DFormat(img.filename);
     const isAudio = isAudioFormat(src) || isAudioFormat(img.filename);

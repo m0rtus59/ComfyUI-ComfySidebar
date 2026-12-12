@@ -5,7 +5,7 @@ import { deleteFileOnServer, openFileOrFolder, copyImageToClipboard, createClean
 import { extractWorkflowFromPng, isImageFormat, animateCardRemoval, getScrollContainer, calculateGridColumns, downloadJson, setupSpotlightTracker, attachDeleteConfirmation, createCtrlOverlay } from "../utils/utils.js";
 import { getSetting } from "../core/settings.js";
 import { renderCardImages } from "./mediaPreview.js";
-import { showNotification } from "../utils/nodeRenumber.js";
+import { showNotification } from "../utils/notify.js";
 import { openSimilarPromptsDialog } from "./similarPrompts.js";
 
 let galleryContainerEl = null;

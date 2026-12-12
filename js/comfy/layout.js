@@ -525,23 +525,6 @@ function updateSidebarTabsVisibility() {
     }
 }
 
-function syncErrorBadge(originalBtn, customBtn) {
-    if (!customBtn) return;
-
-    const stockDot = document.querySelector('.comfy-sidebar-hide-original-properties-btn ~ span, .comfy-sidebar-hide-original-properties-btn + span');
-    let customDot = customBtn.querySelector('.comfy-sidebar-error-dot');
-
-    if (stockDot) {
-        if (!customDot) {
-            customDot = document.createElement("span");
-            customDot.className = "comfy-sidebar-error-dot inline-flex items-center justify-center rounded-full bg-destructive-background text-white size-2 absolute -top-1 -right-1";
-            customBtn.appendChild(customDot);
-        }
-    } else if (customDot) {
-        customDot.remove();
-    }
-}
-
 function cleanHTML(html) {
     if (!html) return "";
     const tempDiv = document.createElement("div");
@@ -761,13 +744,7 @@ export function syncClassicLayout() {
             return;
         }
 
-        let canvasControlsMode = getSetting("Comfy Sidebar.Hide Junk.Floating Canvas Controls");
-        if (canvasControlsMode === undefined || canvasControlsMode === null) {
-            const legacyDock = getSetting("Comfy Sidebar.Dock Canvas Controls");
-            canvasControlsMode = legacyDock ? "Dock" : "Default";
-        } else if (typeof canvasControlsMode === "boolean") {
-            canvasControlsMode = canvasControlsMode ? "Dock" : "Default";
-        }
+        const canvasControlsMode = getSetting("Comfy Sidebar.Hide Junk.Floating Canvas Controls") || "Default";
 
         if (isClassicLayoutEnabled) {
             updateTopMetrics();

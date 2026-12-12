@@ -1,4 +1,5 @@
 import { api } from "/scripts/api.js";
+import { viewPath } from "./utils.js";
 import { fetchComfy } from "../core/apiFetch.js";
 import { app } from "/scripts/app.js";
 import { store } from "../core/store.js";
@@ -19,7 +20,7 @@ async function promoteOrUploadToInput(imageObj) {
     } catch (e) {}
 
     // 2. Fallback to browser blob pipeline if backend promotion endpoint is unavailable
-    const src = `/view?filename=${encodeURIComponent(imageObj.filename)}&type=${imageObj.type || 'output'}&subfolder=${encodeURIComponent(imageObj.subfolder || '')}`;
+    const src = `${viewPath(imageObj)}`;
     try {
         const response = await fetchComfy(src);
         if (!response.ok) return null;
