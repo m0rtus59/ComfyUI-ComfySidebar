@@ -8,7 +8,7 @@ import { setupNewWorkflowQuickPicker } from "./utils/newWorkflowPicker.js";
 import { renumberNodesTopologically, setManualNodeId } from "./utils/nodeRenumber.js";
 import { applySidebarOverride } from "./comfy/adapter.js";
 import { syncAllNodeBadges, setupVueNodeObserver, toggleIgnoreActiveNode } from "./comfy/nodes.js";
-import { applyClassicLayout, setupPropertiesPanelToggleFix, syncClassicLayout, syncStockHistoryAndProgressSettings, destroyLayoutFix } from "./comfy/layout.js";
+import { applyClassicLayout, setupPropertiesPanelToggleFix, syncClassicLayout, syncHiddenSidebarTabs, syncStockHistoryAndProgressSettings, destroyLayoutFix } from "./comfy/layout.js";
 import { initSessionAndHistory } from "./queue/queueService.js";
 import { sweepMissingCards } from "./queue/missingFiles.js";
 import { setupExecutionTracker } from "./queue/executionTracker.js";
@@ -140,7 +140,8 @@ function registerSettings() {
             type: "boolean",
             defaultValue: false,
             onChange: () => {
-                setTimeout(() => { syncClassicLayout(); }, 0);
+                // Direct call so a toggle applies even if another part of the layout sync fails.
+                setTimeout(() => { syncHiddenSidebarTabs(); syncClassicLayout(); }, 0);
             }
         });
     });
