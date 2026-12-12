@@ -18,9 +18,9 @@ export function countTemporaryCards() {
  * Removes every finished card that holds nothing saved (text-only cards and cards whose files
  * all live in the TEMP folder) together with those temp files.
  *
- * Files go to the Recycle Bin or are deleted permanently, depending on the same setting as the
- * per-card delete. If a file can't be deleted (for example the user cancelled the Recycle Bin
- * dialog) its card is kept, so a card never disappears while its files are still on disk.
+ * TEMP files are deleted permanently (the server never sends them to the Recycle Bin, ComfyUI wipes
+ * that folder itself on start and exit). If a file can't be deleted its card is kept, so a card never
+ * disappears while its files are still on disk.
  */
 export async function clearTemporaryCards() {
     const candidates = store.getTemporaryPrompts();
